@@ -154,7 +154,10 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
         all_diffs += diffs
         facts = course_facts(base, o)
         copy_s1 = _one(data, "S1", n)
-        facts.update(new_course_id=n, new_crs_pk=copy_s1.get("crs_pk"), new_batch_uid=copy_s1.get("batch_uid"))
+        task = compare.copy_task(data, n)
+        facts.update(new_course_id=n, new_crs_pk=copy_s1.get("crs_pk"), new_batch_uid=copy_s1.get("batch_uid"),
+                     conversion_log=task.get("conversion_log"),
+                     conversion_log_summary=task.get("conversion_log_summary"))
         statuses = {s: sum(1 for c in checks if c["status"] == s) for s in compare.STATUSES}
         map_counts = {}
         for r in idmap:

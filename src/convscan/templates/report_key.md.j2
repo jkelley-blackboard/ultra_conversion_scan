@@ -65,13 +65,13 @@ To read a learner's grades for a column in the copy, join on `gradebook_grade.gr
 2. If that finds none, the item's title and type.
 3. A column with no item (a total or a calculated column) is matched by its own title (`gradebook_main.title`) and whether it is calculated (`gradebook_main.calculated_ind`).
 
-Titles are compared without HTML tags, entities (`&amp;`, `&quot;`), case, repeated spaces or typography (dashes, curly quotes, and French guillemets, which conversion turns into `<` and `>`), because conversion changes those. An Original assignment counts as the same type as an Ultra assessment.
+Titles are compared without HTML tags, entities (`&amp;`, `&quot;`), case, repeated spaces or typography (dashes, curly quotes, and French guillemets, which conversion turns into `<` and `>`), because conversion changes those. A default column titled with a language key (`OutcomeDefinition.Total.title`, `OutcomeDefinition.WeightedTotal.title`) is compared as "Total" or "Weighted Total", which is what conversion renames it to. An Original assignment counts as the same type as an Ultra assessment.
 
 | `match_status` | Meaning |
 |---|---|
 | `matched` | One column in the copy fits |
 | `matched (visibility tie-break)` | Several fit; one has the same visibility (`gradebook_main.visible_ind` and `visible_in_book_ind`) |
-| `matched (order tie-break)` | Several fit equally; they are paired in creation order (`gradebook_main.pk1`), which the copy keeps |
+| `matched (order tie-break)` | Several fit equally; they are paired in Grade Center order (`gradebook_main.position`), which the copy keeps, then in creation order (`gradebook_main.pk1`) where positions are equal |
 | `ambiguous` | Several fit and can't be told apart, or several Original columns share fewer candidates in the copy (so at least one has no counterpart); `new_pk1` is blank until resolved |
 | `not found` | No column in the copy fits |
 | `removed in Ultra (weighted total)` | Ultra doesn't keep the Weighted Total column |
@@ -145,6 +145,8 @@ Each finding in a report's "What to watch" is one rule applied to one query's ro
 | Items that conversion puts in a folder of their own | S3c | Items with `cnthndlr_handle` `resource/x-bb-document` |
 | Course links, Tool links | S3c | `cnthndlr_handle` `resource/x-bb-courselink`, `resource/x-bb-toollink` |
 | Content that conversion removes | S3c | `cnthndlr_handle` for wikis, blogs, achievements, module pages, syllabi and self and peer assessments |
+| Blogs, journals and wikis | S11b | `blogs` rows (`journal_ind` = `Y` for a journal) and `wiki` rows for the course and its groups, with `blog_entry` counts |
+| Custom course language pack | S1 | `course_main.locale` set to a custom pack (`locales.is_editable` = `Y`) |
 | Content types not yet covered by conversion testing | S3c | Any other `cnthndlr_handle` |
 | Items with display dates | S3 | `course_contents.start_date` or `end_date` set |
 | Links to the Content Collection | S3 | `course_contents.main_data` or `web_url` pointing at the Content Collection |
@@ -175,8 +177,11 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 |---|---|---|---|
 | Course | Copy exists | S1 | A `course_main` row with the new course ID |
 | Course | Copy and convert task, Failed system tasks | S13 | `queued_tasks.task_type`, `status`, `start_date`, `end_date`, `results` |
+| Course | Language pack | S1 | `course_main.locale` (blank is the site default), listed when either side has one. Needs action when the copy has lost it |
+| Content | Blogs, journals and wikis | S11b | Number of `blogs` and `wiki` rows. The copy should have none: Expected when the Original's had no `blog_entry` rows, Needs action when they had entries, Different when there's a wiki (its pages aren't in the reporting database) |
+| Summary | Conversion log (Content Collection) | S13 | Not compared: the path is predicted from the copy and convert task's `queued_tasks.pk1` and the copy's course ID, as `/internal/courses/<copy>/report/ReportFile__<pk1>_1convert.json` and `..._Summary.json`. The scan doesn't read the files, which are in the Content Collection, not the reporting database |
 | Members | Active members, Students, Students in progress, Students completed or expired, Disabled students | S2 | `course_users` counts, as in the pre-conversion report |
-| Content | Tests and assignments, SCORM items, Discussion links, LTI tool links, All items | S3 | `course_contents` counts by `cnthndlr_handle` |
+| Content | Tests and assignments, SCORM items, Discussion links, LTI tool links, All items | S3 | `course_contents` counts by `cnthndlr_handle`. Extra discussion links are expected when all of them sit in the copy's hidden discussions folder (S3b `parent_title` = `INTERACTIVE`), where conversion links each forum the Original didn't link from content |
 | Content | Content types carried over | S3c | `course_contents` counts per `cnthndlr_handle` |
 | Content | Folders moved up by conversion | S3d, S3b | Each too-deep folder found again in the copy by `course_contents.title`, with its depth and the items directly in it (`parent_pk1`) |
 | Content | Undeployed tests in a hidden folder | S3b | A hidden top-level folder (`available_ind` = `N`) in the copy that the Original doesn't have, holding tests |
@@ -256,6 +261,7 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | S9 | Release conditions | `course_contents`, `avl_rule`, `avl_crit`, `avl_crit_acl_group`, `avl_crit_acl_user`, `gradebook_main`, `groups` |
 | S10 | Each learner's SCORM records | `scormpackage`, `scormregistration`, `scormactivity`, `scormactivityrt`, `course_users` |
 | S11 | Discussion volume | `conference_main`, `forum_main`, `msg_main` |
+| S11b | Blogs, journals and wikis | `blogs`, `blog_entry`, `wiki`, `groups` |
 | S12, S12b | Test settings and exceptions | `gradebook_main`, `course_assessment`, `attempt`, `user_test_option`, `groups` |
 | S13 | System tasks | `queued_tasks` |
 | S14 | Site conversion settings | `system_registry` |

@@ -299,7 +299,8 @@ over, and there's a script to restore them). One not marked known needs a closer
 ### The hand-off report
 
 It opens with the copy task's outcome, then lists every check comparing the Ultra copy with the
-baseline: members, content, availability, grade columns, groups, release conditions, partial credit,
+baseline: the course language pack, members, content, availability, blogs, journals and wikis, grade
+columns, groups, release conditions, partial credit,
 question types and sources, test exceptions, work in progress, the grades and attempts of every learner
 in progress, their SCORM resume state, and totals for unavailable and disabled students. Each check has
 a result:
@@ -312,6 +313,16 @@ a result:
 | Different | Changed in a way that needs a look | Find out why before release |
 | Needs action | A known loss (groups to restore, answer values to re-enter) | Repair, then scan again |
 | Not checked | The data wasn't there to compare | Check another way, or rerun with the missing queries |
+
+The Summary also gives the path of the copy's conversion log in the Content Collection: the record the
+copy and convert task writes of every item and what conversion did to it, with a second file of
+counts by category. convscan doesn't read the log (it's not in the reporting database), so it lists
+the path for anyone who wants that detail. An administrator can open either file by adding `/bbcswebdav`
+in front of the path, after the site's address. The log reports some things the checks don't, such as
+embedded links or images that failed, attachments on test questions, and SCORM packages it couldn't
+convert cleanly. It misses others the checks catch, such as hidden items that learners can now see.
+It also lists a change to every test's deployment and result-release settings: that happens to all
+tests, so check test settings in the Ultra copy as part of every review.
 
 Learners may keep working in the Originals after the pre-scan. That isn't counted as a loss: the
 post-scan re-reads the Originals, and a copy that matches either the baseline or the Original as it is

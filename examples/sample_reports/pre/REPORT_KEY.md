@@ -103,6 +103,8 @@ Each finding in a report's "What to watch" is one rule applied to one query's ro
 | Items that conversion puts in a folder of their own | S3c | Items with `cnthndlr_handle` `resource/x-bb-document` |
 | Course links, Tool links | S3c | `cnthndlr_handle` `resource/x-bb-courselink`, `resource/x-bb-toollink` |
 | Content that conversion removes | S3c | `cnthndlr_handle` for wikis, blogs, achievements, module pages, syllabi and self and peer assessments |
+| Blogs, journals and wikis | S11b | `blogs` rows (`journal_ind` = `Y` for a journal) and `wiki` rows for the course and its groups, with `blog_entry` counts |
+| Custom course language pack | S1 | `course_main.locale` set to a custom pack (`locales.is_editable` = `Y`) |
 | Content types not yet covered by conversion testing | S3c | Any other `cnthndlr_handle` |
 | Items with display dates | S3 | `course_contents.start_date` or `end_date` set |
 | Links to the Content Collection | S3 | `course_contents.main_data` or `web_url` pointing at the Content Collection |
@@ -178,6 +180,7 @@ The reports list these from `system_registry.registry_value`, by `system_registr
 | S9 | Release conditions | `course_contents`, `avl_rule`, `avl_crit`, `avl_crit_acl_group`, `avl_crit_acl_user`, `gradebook_main`, `groups` |
 | S10 | Each learner's SCORM records | `scormpackage`, `scormregistration`, `scormactivity`, `scormactivityrt`, `course_users` |
 | S11 | Discussion volume | `conference_main`, `forum_main`, `msg_main` |
+| S11b | Blogs, journals and wikis | `blogs`, `blog_entry`, `wiki`, `groups` |
 | S12, S12b | Test settings and exceptions | `gradebook_main`, `course_assessment`, `attempt`, `user_test_option`, `groups` |
 | S13 | System tasks | `queued_tasks` |
 | S14 | Site conversion settings | `system_registry` |

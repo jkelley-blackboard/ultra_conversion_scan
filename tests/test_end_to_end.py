@@ -95,6 +95,9 @@ def test_id_map(tmp_path):
     assert not any("_1" in r["orig_pk1"] + r["new_pk1"] for r in rows if r["orig_pk1"] or r["new_pk1"])   # numeric only
     handoff = (post / "DEMO101_handoff.md").read_text(encoding="utf-8")
     assert "External ID (`course_main.batch_uid`) | DEMO101 → DEMO101-7777" in handoff
+    assert ("| Conversion log (Content Collection) | `/internal/courses/DEMO101-7777/report/ReportFile__5000_1convert.json`"
+            in handoff)
+    assert "\n\n| Conversion log" not in handoff          # stays inside the Summary table
 
 
 def test_batch_uid_stays_text_when_loaded(tmp_path):

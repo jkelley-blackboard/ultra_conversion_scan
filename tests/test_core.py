@@ -3,7 +3,7 @@ from convscan import config, kit, rules
 from convscan.scope import Scope
 
 EXPECTED = ["S0", "S1", "S2", "S2b", "S3", "S3c", "S3b", "S3d", "S3e", "S4", "S5b", "S5c", "S5d", "S5e", "S5f", "S6", "S7",
-            "S8", "S8b", "S9", "S10", "S11", "S12", "S12b", "S13", "S14", "M2"]
+            "S8", "S8b", "S9", "S10", "S11", "S11b", "S12", "S12b", "S13", "S14", "M2"]
 
 
 def test_kit_splits_into_every_labeled_statement():
@@ -369,6 +369,106 @@ def test_titles_keep_guillemet_text_and_decode_entities():
     assert norm("Opérations « boîte »") == norm("Opérations < boîte >") == "opérations < boîte >"
     assert norm("Quiz «Part 1»") != norm("Quiz «Part 2»")
     assert norm("<u>Exam Q&amp;A</u>") == norm("Exam Q&A") == "exam q&a"
+
+
+def test_default_column_language_keys_match_their_converted_titles():
+    """Conversion renames 'OutcomeDefinition.Total.title' to 'Total', so they must normalize alike, in
+    Python and in the M2 SQL."""
+    from convscan.compare import norm
+    assert norm("OutcomeDefinition.Total.title") == norm("Total") == "total"
+    assert norm("OutcomeDefinition.WeightedTotal.title") == norm("Weighted Total") == "weighted total"
+    assert norm("My OutcomeDefinition.Total.title") != "total"          # whole titles only
+    m2 = dict(kit.statements(kit.load_template(), "select 1", "7777", pairs_sql="select 1"))["M2"]
+    assert "when 'OutcomeDefinition.Total.title' then 'Total'" in m2
+    assert "when 'OutcomeDefinition.WeightedTotal.title' then 'Weighted Total'" in m2
+
+
+def test_order_tie_break_uses_grade_center_order():
+    """Tied columns pair off in Grade Center order (position), which the copy keeps; creation order (pk)
+    only breaks ties between equal positions."""
+    m2 = dict(kit.statements(kit.load_template(), "select 1", "7777", pairs_sql="select 1"))["M2"]
+    assert "order by v.new_gb_position nulls last, v.new_col_pk" in m2
+    assert "order by g.o_position nulls last, g.col_pk" in m2
+
+
+def test_conversion_log_path_is_predicted_from_the_copy_task():
+    """S13 builds the conversion log's Content Collection path from the task pk and the copy's ID."""
+    s13 = dict(kit.statements(kit.load_template(), "select 1", "7777"))["S13"]
+    assert "'/internal/courses/'" in s13 and "'/report/ReportFile__' || t.pk1 || '_1convert'" in s13
+    assert "as conversion_log" in s13 and "_Summary.json' as conversion_log_summary" in s13
+
+
+def test_language_pack_rule_and_check():
+    """A course language pack is flagged before conversion, and its loss needs action after it."""
+    from convscan.compare import ACTION, SAME, check_language_pack
+    from convscan.config import PACKAGE
+    doc = rules.load_rules(PACKAGE / "rules" / "default.yaml")
+    s1 = lambda c, loc, enf="N", custom=False: {"course_id": c, "locale": loc, "is_locale_enforced": enf,
+                                                "locale_custom": custom}
+    fired = lambda rows: {f["id"]: f for f in rules.evaluate(doc, {"S1": rows}, "C1", {"S1"}, {})[0]}
+    assert "en_GB_custom" in fired([s1("C1", "en_GB_custom", custom=True)])["course_language_pack"]["says"]
+    assert "course_language_pack" not in fired([s1("C1", "fr_FR")])      # Blackboard packs are kept
+    assert "course_language_pack" not in fired([s1("C1", "")])
+    p = _pair({"S1": [s1("C1", "en_GB_custom", "Y")]}, {"S1": [s1("U-C1", "", "Y")]})
+    check_language_pack(p)
+    c = _status(p, "Language pack")
+    assert c["status"] == ACTION and "en_GB_custom (enforced in the Original)" in c["note"]
+    p = _pair({"S1": [s1("C1", "en_US")]}, {"S1": [s1("U-C1", "en_US")]})
+    check_language_pack(p)
+    assert _status(p, "Language pack")["status"] == SAME
+    p = _pair({"S1": [s1("C1", "")]}, {"S1": [s1("U-C1", "")]})
+    check_language_pack(p)
+    assert not p.checks                                   # no row when neither has one
+    p = _pair({"S1": [{"course_id": "C1"}]}, {"S1": [{"course_id": "U-C1"}]})
+    check_language_pack(p)
+    assert not p.checks                                   # runs saved before S1 read the locale
+
+
+def test_blogs_journals_wikis_rule_and_check():
+    """Ultra has no blogs, journals or wikis: Expected when empty, Needs action with entries, Different
+    with a wiki (its pages can't be counted)."""
+    from convscan.compare import ACTION, DIFFERENT, EXPECTED, check_blogs_journals_wikis
+    from convscan.config import PACKAGE
+    doc = rules.load_rules(PACKAGE / "rules" / "default.yaml")
+    tool = lambda kind, entries: {"course_id": "C1", "kind": kind, "title": "QA", "entries": entries,
+                                  "label": f'{kind.title()} "QA" (group QA)'}
+    found = {f["id"]: f for f in rules.evaluate(doc, {"S11b": [tool("blog", 3), tool("wiki", None)]}, "C1",
+                                                {"S11b"}, {})[0]}
+    assert 'Blog "QA" (group QA)' in found["blogs_journals_wikis"]["says"]
+    assert "3 blog and journal entries" in found["blogs_journals_wikis"]["says"]
+
+    def status(rows):
+        p = _pair({"S11b": rows}, {"S11b": []})
+        check_blogs_journals_wikis(p)
+        return _status(p, "Blogs, journals and wikis")["status"]
+    assert status([tool("blog", 0), tool("journal", 0)]) == EXPECTED
+    assert status([tool("blog", 2)]) == ACTION
+    assert status([tool("journal", 0), tool("wiki", None)]) == DIFFERENT
+    p = _pair({"S11b": []}, {"S11b": []})
+    check_blogs_journals_wikis(p)
+    assert not p.checks
+
+
+def test_discussion_links_added_in_the_discussions_folder_are_expected():
+    """Conversion links each forum the Original didn't link from content, in the hidden INTERACTIVE
+    folder: Expected when that explains every extra link, Different otherwise."""
+    from convscan.compare import DIFFERENT, EXPECTED, check_content_counts
+    L = "resource/x-bb-forumlink"
+    row = lambda c, pk, parent, h="resource/x-bb-folder": {"course_id": c, "content_pk": pk, "title": f"Item {pk}",
+                                                           "parent_title": parent, "cnthndlr_handle": h,
+                                                           "available_ind": "Y", "depth": 1}
+    counts = lambda c, links: {"course_id": c, "items": 5, "tests": 0, "assignments": 0, "scorm": 0,
+                               "forum_links": links, "lti_items": 0}
+    base = {"S3b": [row("C1", 1, "")], "S3": [counts("C1", 0)]}
+    post = {"S3b": [row("U-C1", 11, ""), row("U-C1", 12, "INTERACTIVE", L)], "S3": [counts("U-C1", 1)]}
+    p = _pair(base, post)
+    check_content_counts(p)
+    assert _status(p, "Discussion links")["status"] == EXPECTED
+    assert "Item 12" in _status(p, "Discussion links")["note"]
+    post["S3"] = [counts("U-C1", 2)]                     # one more link than the folder explains
+    p = _pair(base, post)
+    check_content_counts(p)
+    assert _status(p, "Discussion links")["status"] == DIFFERENT
 
 
 def test_conditions_losing_groups_and_learners_without_students():

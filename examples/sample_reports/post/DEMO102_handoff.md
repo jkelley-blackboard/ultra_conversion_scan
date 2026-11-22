@@ -2,7 +2,7 @@
 
 **Prepared for:** Sample University | **Post-scan:** 2026-12-01 10:00 (UTC-05:00) | **Baseline:** 2026-11-30 08:00 (UTC-05:00) | **Batch:** sample_post
 
-> Generated from the LMS reporting database by convscan 0.6.0, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+> Generated from the LMS reporting database by convscan 0.7.0, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
 
 ## Summary
 
@@ -12,6 +12,7 @@
 | External ID (`course_main.batch_uid`) | DEMO102 → DEMO102-7777 |
 | Course primary key (`course_main.pk1`) | 102 → 902 |
 | Learners | 4 members, 2 in progress |
+| Conversion log (Content Collection) | `/internal/courses/DEMO102-7777/report/ReportFile__5001_1convert.json`, with counts by category in `/internal/courses/DEMO102-7777/report/ReportFile__5001_1convert_Summary.json`. An administrator opens either at `/bbcswebdav` plus the path |
 | Checks | 25 same, 1 expected changes, 0 expected but should fix, 0 different, 0 need action, 0 not checked |
 | Status | **Ready to verify and release** |
 

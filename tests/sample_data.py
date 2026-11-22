@@ -33,7 +33,8 @@ SETTINGS = [
 def _course(cid, crs_pk, name, suffix_id, taken=False, available="N"):
     return {"course_id": cid, "crs_pk": crs_pk, "batch_uid": cid, "course_name": name, "ultra_status": "C",
             "available_ind": available, "row_status": 0, "expected_new_course_id": suffix_id,
-            "new_id_length": len(suffix_id), "new_id_taken": "true" if taken else "false"}
+            "new_id_length": len(suffix_id), "new_id_taken": "true" if taken else "false",
+            "locale": "", "is_locale_enforced": "N", "locale_custom": False}
 
 
 def _side(copy: bool) -> dict[str, list[dict]]:
@@ -172,6 +173,7 @@ def _side(copy: bool) -> dict[str, list[dict]]:
                  "runtime_md5": "", "blob_md5": f"fingerprint-{u}", "blob_scos": 1, "blob_locations": "page4"}
                 for u in LEARNERS]
     d["S11"] = [{"course_id": c1, "forums": 1, "posts": 6, "posting_users": 3}]
+    d["S11b"] = []
     d["S12"] = [{"course_id": c1, "col_pk": col(2), "test_title": "Module 1 Quiz", "time_limit_minutes": "",
                  "proctoring_service_handle": "", "req_secure_browser_take_ind": "N",
                  "open_attempts": 1, "learners_with_open_attempt": 1},
@@ -184,9 +186,12 @@ def _side(copy: bool) -> dict[str, list[dict]]:
     d["S12b"] = []
     d["S14"] = SETTINGS
     if copy:
-        d["S13"] = [{"course_id": n, "task_type": "BulkCopyAndConvertOperation", "status": "C",
+        d["S13"] = [{"course_id": n, "task_pk": 5000 + i, "task_type": "BulkCopyAndConvertOperation", "status": "C",
                      "status_label": "complete", "end_date": "2026-12-01T09:00:00", "seconds": 40,
-                     "results_text": "copy|copy.msg.clone.operation.success"} for _, n in PAIRS]
+                     "results_text": "copy|copy.msg.clone.operation.success",
+                     "conversion_log": f"/internal/courses/{n}/report/ReportFile__{5000 + i}_1convert.json",
+                     "conversion_log_summary": f"/internal/courses/{n}/report/ReportFile__{5000 + i}_1convert_Summary.json"}
+                    for i, (_, n) in enumerate(PAIRS)]
         m2 = lambda o, n, opk, npk, title, content, handle, calc="N", vis="Y", status="matched": {
             "orig_course_id": o, "new_course_id": n, "orig_col_pk": opk, "title": title, "content_title": content,
             "score_provider_handle": handle, "calculated_ind": calc, "visible_ind": vis, "match_status": status,

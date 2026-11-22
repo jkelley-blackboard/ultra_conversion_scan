@@ -20,6 +20,9 @@
 | External ID (`course_main.batch_uid`) | {% if c.batch_uid or c.new_batch_uid %}{{ c.batch_uid or "not read" }} → {{ c.new_batch_uid or "not read" }}{% else %}not read in this scan{% endif %} |
 | Course primary key (`course_main.pk1`) | {{ c.crs_pk or "" }} → {{ c.new_crs_pk or "" }} |
 | Learners | {{ c.members | n }} members, {{ c.in_progress | n }} in progress |
+{% if c.conversion_log %}
+| Conversion log (Content Collection) | `{{ c.conversion_log }}`, with counts by category in `{{ c.conversion_log_summary }}`. An administrator opens either at `/bbcswebdav` plus the path |
+{% endif %}
 | Checks | {{ statuses["same"] }} same, {{ statuses["expected"] }} expected changes, {{ statuses["expected fix"] }} expected but should fix, {{ statuses["different"] }} different, {{ statuses["action"] }} need action, {{ statuses["not checked"] }} not checked |
 | Status | {% if actions %}**{{ actions | length }} item(s) need action before release**{% elif different %}**Review {{ different | length }} difference(s) before release**{% else %}**Ready to verify and release**{% endif %}{% if improvements %}; {{ improvements | length }} item(s) to fix after release, which don't hold it up{% endif %} |
 

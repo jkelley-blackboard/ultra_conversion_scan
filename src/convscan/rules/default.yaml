@@ -287,6 +287,30 @@ rules:
     action: Rebuild these in Ultra (for example as a document, a discussion or an LTI tool), or agree to drop them.
     decision: true
 
+  - id: blogs_journals_wikis
+    title: Blogs, journals and wikis
+    source: S11b
+    # The tools themselves, for the course and its groups, whether or not content links to them.
+    # Seen removed on production 2026-11-22 (the conversion log left journals out).
+    severity: 2
+    known: true
+    examples: label
+    says: "{n} blog(s), journal(s) or wiki(s): {examples}. Ultra has none of them, so conversion removes them, with their {sums[entries]} blog and journal entries. Wiki pages can't be counted by the scan."
+    action: Keep what learners need another way (for example a discussion, or a copy of the entries or pages) before the conversion, or agree to drop them.
+    decision: true
+
+  - id: course_language_pack
+    title: Custom course language pack
+    source: S1
+    # Seen on production 2026-11-22: every custom pack was dropped, every Blackboard pack kept.
+    where: {locale_custom: true}
+    requires: [locale_custom]
+    severity: 2
+    known: true
+    examples: locale
+    says: "The course uses the custom language pack {examples}. Conversion drops custom language packs (Blackboard's own packs are kept), so the Ultra copy uses the site's default language pack."
+    action: Set the language pack again on the Ultra copy after the conversion, and enforce it if the Original does.
+
   - id: removed_question_types
     title: Question types that conversion removes
     source: S5d

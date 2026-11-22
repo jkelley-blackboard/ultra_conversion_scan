@@ -95,7 +95,7 @@ a row per learner and are the large ones. S7, S8b and S10 read only students in 
 | Label | What it reads |
 |---|---|
 | S0 | Every table and column the queries use (`convscan check`) |
-| S1 | Course identity (course ID, primary key, external ID `batch_uid`), availability, and whether the new ID is free |
+| S1 | Course identity (course ID, primary key, external ID `batch_uid`), availability, language pack, and whether the new ID is free |
 | S2 | Members: staff, students in progress, completed and disabled, recent access |
 | S2b | Totals for unavailable and disabled students: learners, grade records, attempts, SCORM records |
 | S3 | Content counts: tests, assignments, SCORM, discussions, LTI, hidden and dated items, Content Collection links |
@@ -115,9 +115,10 @@ a row per learner and are the large ones. S7, S8b and S10 read only students in 
 | S9 | Every release condition, with its groups and named learners |
 | S10 | Per learner in progress: SCORM attempts and a fingerprint of the saved resume state |
 | S11 | Discussion volume |
+| S11b | Blogs, journals and wikis, for the course and its groups |
 | S12 | Test settings (time limit, auto-submit, attempts, passwords, proctoring) and open attempts |
 | S12b | Per learner or group: test exceptions (extra time or attempts) |
-| S13 | System tasks for each course (copy and convert, restore, follow-on tasks) |
+| S13 | System tasks for each course (copy and convert, restore, follow-on tasks), with the path of each copy's conversion log, predicted from the task |
 | S14 | The site's conversion settings, its LMS version and the release-condition inheritance flag |
 | M2 | The column map, Original to copy (post-scan only) |
 
@@ -131,14 +132,24 @@ expected, not as differences:
 - **Titles** lose HTML (`<u>Chapter 1</u>` becomes `Chapter 1`), and dashes and curly quotes become plain
   text. Titles are compared without either.
 - **Discussion links** take the forum's own name and gain a course link beside them, so they're counted
-  rather than matched by title.
+  rather than matched by title. A forum the Original didn't link from content gains a discussion link
+  in the course's hidden discussions folder (`INTERACTIVE`), so extra links there are expected.
+- **Default grade columns titled with a language key** (`OutcomeDefinition.Total.title`) are renamed to
+  their English titles ("Total"), so titles are compared that way.
+- **Every deployed test's deployment and result-release settings change** (when and what learners see
+  after submitting). The conversion log reports this once per test, for every test, so it isn't a
+  per-course finding: check test settings in the Ultra copy as part of every review.
+- **A custom course language pack is dropped** (the copy uses the site default; Blackboard's own packs
+  are kept) and **blogs, journals and wikis are removed** (Ultra has none). Both are reported as
+  losses, not allowed for.
 - **A blank page** becomes a folder plus a document. **An assignment** becomes an Ultra assessment.
   **Multiple Choice** questions are stored as Multiple Answer. **Tests with instructions** gain a
   "Presentation Only" text block.
 - **Conversion adds folders**, and repeats some release conditions on them.
 - **Calculated columns** all become one calculated type in Ultra; the **Weighted Total** is dropped.
 - **Grade columns with the same title** (four "Total" columns, say) are paired by their visibility, then
-  by creation order, since the copy keeps the order.
+  by their order in the Grade Center, which the copy keeps. The copy doesn't keep creation order: it
+  creates columns attached to items first.
 - **Empty, unused groups** disappear without consequence. Groups in use are a loss to repair.
 - **Undeployed tests** become hidden tests or question banks, depending on a site setting (S14).
 - **SCORM resume state** may sit only in the engine's runtime record (`scormregistration.runtime_data`,
@@ -362,6 +373,42 @@ prints it, so a report can be traced to the code that made it. Each release is t
 | The reports and `idmap.csv` are stable enough for others to build on | 1.0.0 |
 
 Bump the version in the commit that makes the change, rebuild the sample reports, and add a line below.
+
+### 0.7.0 (2026-11-22)
+
+From reading the conversion logs that bulk copy and convert writes, compared with the hand-off reports
+and the reporting database on three production batches (332 courses). Results change where noted.
+
+- **Conversion log path in the hand-off report.** S13 gains `conversion_log` and
+  `conversion_log_summary`: where the copy and convert task writes its log in the Content Collection,
+  predicted from the task's `pk1` and the copy's course ID
+  (`/internal/courses/<copy>/report/ReportFile__<pk1>_1convert.json` and `..._Summary.json`). The
+  Summary table lists both. convscan doesn't read the files: they're not in the reporting database.
+  The predicted paths matched the Content Collection for every copy in the batch.
+- **ID map: default Totals titled with a language key now match.** Conversion renames
+  `OutcomeDefinition.Total.title` to "Total", so title matching (M2 and `norm()`) now reads the two
+  default columns' language keys as their English titles. On the batch, all 8 `not found` columns were
+  this case, and each now matches the column the conversion log names. This also applies to release
+  conditions gated on such a column.
+- **ID map: the order tie-break pairs columns in Grade Center order** (`gradebook_main.position`), then
+  creation order, instead of creation order alone. The copy keeps the Grade Center order but not the
+  creation order. Checked against other column properties on three production batches: creation order
+  had paired 22 columns in 10 of 94 tied groups the wrong way round. With Grade Center order, the
+  columns' attempts settings (21 of 21 groups where they differ) and their items' positions (47 of 47)
+  agree with every pairing.
+- **Discussion links added by conversion are expected.** A forum the Original didn't link from content
+  gains a discussion link in the course's hidden discussions folder (`INTERACTIVE`). Extra links all in
+  that folder are now Expected, not Different (6 courses across three batches).
+- **New: blogs, journals and wikis.** S11b reads them for the course and its groups (`blogs`,
+  `blog_entry`, `wiki`). A pre-conversion rule (tier 2) and a hand-off check: Expected when empty, Needs
+  action with blog or journal entries, Different with a wiki, whose pages the scan can't count. Found
+  in 4 of 332 courses, all group tools; the conversion log missed the journals and one wiki.
+- **New: course language pack.** S1 reads `course_main.locale` and `is_locale_enforced`, and whether
+  the pack is custom (`locales.is_editable`). A pre-conversion rule (tier 2) for custom packs, and a
+  hand-off check, Needs action when the copy has lost its pack. Across 143 courses with a pack, all 6
+  custom packs were dropped and all 137 Blackboard packs kept.
+- Checked across 360 conversion logs and three production batches (332 courses): the changes above are
+  the only differences from 0.6.0 in the reports.
 
 ### 0.6.0 (2026-11-20)
 

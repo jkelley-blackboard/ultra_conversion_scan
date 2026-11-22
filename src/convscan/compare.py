@@ -60,16 +60,23 @@ def plain(title) -> str:
     return html.unescape(strip_tags(title))
 
 
+# The Original's default grade columns can be titled with a language key, which conversion replaces
+# with the English title ('OutcomeDefinition.Total.title' becomes 'Total').
+_LANGUAGE_KEYS = {"OutcomeDefinition.Total.title": "Total",
+                  "OutcomeDefinition.WeightedTotal.title": "Weighted Total"}
+
+
 @functools.lru_cache(maxsize=None)
 def _norm(text: str) -> str:
+    text = _LANGUAGE_KEYS.get(text, text)
     return _WS.sub(" ", plain(text).translate(_TYPO)).strip().lower()
 
 
 def norm(title) -> str:
     """A title for matching across a conversion. Conversion strips HTML ('<u>Chapter 1</u>' ->
     'Chapter 1') and plain-texts typography, so compare without either. The same steps, in the same
-    order, as the M2 SQL: real tags out, entities decoded, typography, spaces collapsed, lower case.
-    Cached: the same titles come up many times per course."""
+    order, as the M2 SQL: language keys to titles, real tags out, entities decoded, typography,
+    spaces collapsed, lower case. Cached: the same titles come up many times per course."""
     return _norm(str(title or ""))
 
 
@@ -185,16 +192,21 @@ class Pair:
 
 # --- Checks, in report order ---------------------------------------------------------------
 
+def copy_task(post: dict, n: str) -> dict:
+    """The copy's latest bulk copy and convert task (S13), or {} if none names it."""
+    tasks = [t for t in _rows(post, "S13", n) if t.get("task_type") == "BulkCopyAndConvertOperation"]
+    return tasks[-1] if tasks else {}
+
+
 def check_copy_task(p: Pair):
     """The bulk copy and convert task, and any failed task on the copy (S13)."""
     if "S13" not in p.ran_post:
         return
-    tasks = [t for t in p.copy("S13") if t.get("task_type") == "BulkCopyAndConvertOperation"]
-    if not tasks:
+    t = copy_task(p.post, p.n)
+    if not t:
         p.add("Course", "Copy and convert task", "", "not found", NOT_CHECKED,
               "No bulk copy and convert task names this course (copied another way?).")
     else:
-        t = tasks[-1]
         msg = (t.get("results_text") or "").replace("copy|copy.msg.clone.operation.success", "succeeded")
         p.add("Course", "Copy and convert task", "", t.get("status_label"),
               SAME if t.get("status") == "C" else ACTION,
@@ -203,6 +215,27 @@ def check_copy_task(p: Pair):
     if failed:
         p.add("Course", "Failed system tasks", "", len(failed), ACTION,
               "; ".join(f"{t.get('task_type')}: {(t.get('results_text') or '')[:120]}" for t in failed))
+
+
+def check_language_pack(p: Pair):
+    """The course's language pack (S1 locale): bulk copy and convert drops it. Listed only when the
+    Original or the copy has one, and only for runs whose S1 read it."""
+    if not p.both("S1"):
+        return
+    a, b = _one(p.base, "S1", p.o), _one(p.post, "S1", p.n)
+    if "locale" not in a or "locale" not in b:
+        return
+    ol, nl = a.get("locale") or "", b.get("locale") or ""
+    if not ol and not nl:
+        return
+    enforced = " (enforced in the Original)" if a.get("is_locale_enforced") == "Y" else ""
+    if ol == nl:
+        p.add("Course", "Language pack", ol, nl, SAME)
+    elif ol and not nl:
+        p.add("Course", "Language pack", ol, "site default", ACTION,
+              f"Conversion dropped the course's language pack {ol}{enforced}. Set it again on the copy.")
+    else:
+        p.add("Course", "Language pack", ol or "site default", nl, DIFFERENT)
 
 
 def check_members(p: Pair):
@@ -248,6 +281,7 @@ def check_content_counts(p: Pair):
     # The Original's undeployed tests have no content item, so S3 doesn't count them; conversion adds one
     # for each, in a hidden folder. Those extra tests are expected, not a difference.
     undeployed = len(undeployed_tests_folder(p))
+    linked_forums = len(forum_links_added(p))
     for col, label, exact in (("tests_assignments", "Tests and assignments", True),
                               ("scorm", "SCORM items", True), ("forum_links", "Discussion links", True),
                               ("lti_items", "LTI tool links", True), ("items", "All items", False)):
@@ -260,8 +294,33 @@ def check_content_counts(p: Pair):
             p.add("Content", label, ov, nv, EXPECTED,
                   f"The {undeployed} extra test(s) are the Original's undeployed tests, which conversion puts in a "
                   "hidden folder (see \"Undeployed tests in a hidden folder\").")
+        elif col == "forum_links" and linked_forums and nv - ov == linked_forums:
+            p.add("Content", label, ov, nv, EXPECTED,
+                  f"Conversion added a link for {linked_forums} forum(s) the Original didn't link from course "
+                  "content, in the course's hidden discussions folder (INTERACTIVE): "
+                  + _list(plain(r.get("title")) for r in forum_links_added(p)) + ".")
         else:
             p.add("Content", label, ov, nv, DIFFERENT)
+
+
+# Hidden system folder that holds a course's discussion board. Original courses link forums from it
+# only in the copy: conversion adds a discussion link there for each forum not linked from content.
+_DISCUSSIONS_FOLDER = "INTERACTIVE"
+
+
+def forum_links_added(p: Pair) -> list:
+    """Discussion links in the copy's hidden discussions folder, when the Original had none there (S3b).
+    Conversion adds one for each forum the Original didn't link from course content."""
+    if not p.both("S3b"):
+        return []
+
+    def in_folder(rows):
+        return [r for r in rows if r.get("cnthndlr_handle") == "resource/x-bb-forumlink"
+                and r.get("parent_title") == _DISCUSSIONS_FOLDER]
+
+    if in_folder(p.orig("S3b")):
+        return []
+    return in_folder(p.copy("S3b"))
 
 
 def check_content_types(p: Pair):
@@ -485,6 +544,34 @@ def check_availability(p: Pair):
     if empty_missing:
         p.add("Content", "Empty folders not carried over", len(empty_missing), 0, EXPECTED,
               "Empty in the Original, so conversion didn't create them: " + _list(empty_missing) + ".")
+
+
+def check_blogs_journals_wikis(p: Pair):
+    """Blogs, journals and wikis (S11b), for the course and its groups. Ultra has none, so the copy
+    should have none: Expected when they held no entries, Needs action when blogs or journals had
+    entries, and Different when there's a wiki, whose pages the scan can't count."""
+    if not p.both("S11b"):
+        return
+    orows, nrows = p.orig("S11b"), p.copy("S11b")
+    if not orows and not nrows:
+        return
+    ov, nv = len(orows), len(nrows)
+    labels = _list(r.get("label") for r in orows)
+    entries = sum(int(r.get("entries") or 0) for r in orows)
+    wikis = [r for r in orows if r.get("kind") == "wiki"]
+    if ov == nv:
+        p.add("Content", "Blogs, journals and wikis", ov, nv, SAME)
+    elif entries:
+        p.add("Content", "Blogs, journals and wikis", ov, nv, ACTION,
+              f"Removed by conversion (Ultra has none), with {entries} blog and journal entries: {labels}. "
+              "Keep what learners need another way.")
+    elif wikis:
+        p.add("Content", "Blogs, journals and wikis", ov, nv, DIFFERENT,
+              f"Removed by conversion (Ultra has none): {labels}. Blogs and journals had no entries, but the "
+              "scan can't count wiki pages: check the wikis in the Original before release.")
+    else:
+        p.add("Content", "Blogs, journals and wikis", ov, nv, EXPECTED,
+              f"Removed by conversion (Ultra has none); none had entries: {labels}.")
 
 
 def check_grade_columns(p: Pair):
@@ -932,8 +1019,8 @@ def check_hidden_columns(p: Pair):
               + _list(follows_item))
 
 
-CHECKS = (check_copy_task, check_members, check_content_counts, check_content_types, check_nesting,
-          check_added_folders, check_availability,
+CHECKS = (check_copy_task, check_language_pack, check_members, check_content_counts, check_content_types,
+          check_nesting, check_added_folders, check_availability, check_blogs_journals_wikis,
           check_grade_columns, check_groups, check_release_conditions, check_partial_credit,
           check_question_sources, check_question_types, check_test_exceptions, check_work_in_progress,
           check_learner_records, check_scorm, check_inactive_records, check_hidden_columns)

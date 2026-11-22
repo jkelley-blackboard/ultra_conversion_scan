@@ -58,11 +58,13 @@
 -- ===========================================================================
 with need(t, c) as (values
  ('course_main','course_id'),('course_main','batch_uid'),('course_main','ultra_status'),('course_main','available_ind'),('course_main','row_status'),
+ ('course_main','locale'),('course_main','is_locale_enforced'),('locales','locale'),('locales','is_editable'),
  ('course_users','role'),('course_users','available_ind'),('course_users','last_access_date'),('course_users','row_status'),
  ('course_contents','cnthndlr_handle'),('course_contents','available_ind'),('course_contents','main_data'),('course_contents','web_url'),
  ('course_contents','parent_pk1'),('course_contents_files','course_contents_pk1'),
  ('gradebook_main','calculated_ind'),('gradebook_main','visible_ind'),('gradebook_main','visible_in_book_ind'),('gradebook_main','deleted_ind'),
  ('gradebook_main','qti_asi_data_pk1'),('gradebook_main','course_contents_pk1'),('gradebook_main','user_created_ind'),
+ ('gradebook_main','position'),
  ('gradebook_grade','manual_score'),('gradebook_grade','last_attempt_pk1'),('gradebook_grade','highest_attempt_pk1'),
  ('gradebook_grade','course_users_pk1'),('attempt','gradebook_grade_pk1'),('attempt','status'),
  ('avl_rule','course_contents_pk1'),
@@ -80,6 +82,8 @@ with need(t, c) as (values
  ('scormregistration','engine_tenant_id'),('scormactivity','engine_tenant_id'),('scormactivityrt','engine_tenant_id'),
  ('scormbbpackageinfo','max_attempts'),('scormbbgradebookinfo','gradebook_column_id'),('scormpackageproperties','time_limit'),
  ('conference_main','crsmain_pk1'),('forum_main','confmain_pk1'),('msg_main','forummain_pk1'),
+ ('blogs','crsmain_pk1'),('blogs','groups_pk1'),('blogs','journal_ind'),('blog_entry','blog_pk1'),
+ ('wiki','course_main_pk1'),('wiki','group_pk1'),
  ('queued_tasks','task_type'),('queued_tasks','status'),('queued_tasks','course_main_pk1'),('queued_tasks','results'))
 select n.t as table_name, n.c as column_name, 'MISSING' as status
 from need n
@@ -94,16 +98,22 @@ order by 1, 2;
 --     ID that integrations and the REST API's externalId: lookups use (after copy and convert, the
 --     copy's batch_uid is its new course ID).
 --     new_id_taken counts disabled courses too (an earlier test copy left disabled is
---     still a clash).
+--     still a clash). locale is the course's language pack (null: the site default), and
+--     is_locale_enforced whether users can't override it. locale_custom: the pack is a custom
+--     one (locales.is_editable = 'Y'). Bulk copy and convert drops a custom language pack and
+--     keeps a Blackboard one (seen on production 2026-11-22: 6 of 6 custom dropped, 137 of 137
+--     Blackboard packs kept).
 -- ===========================================================================
 with scope as ({SCOPE})
 select s.course_id, cm.pk1 as crs_pk, cm.batch_uid, cm.course_name, cm.ultra_status, cm.available_ind, cm.row_status,
-  cm.dtcreated, cm.dtmodified,
+  cm.dtcreated, cm.dtmodified, cm.locale, cm.is_locale_enforced,
+  coalesce(lc.is_editable, 'N') = 'Y'                           as locale_custom,
   '{PREFIX}' || s.course_id || '{SUFFIX}'                       as expected_new_course_id,
   length('{PREFIX}' || s.course_id || '{SUFFIX}')               as new_id_length,
   exists (select 1 from course_main x where x.course_id = '{PREFIX}' || s.course_id || '{SUFFIX}') as new_id_taken
 from scope s
 join course_main cm on cm.pk1 = s.crs_pk
+left join locales lc on lc.locale = cm.locale
 order by s.course_id;
 
 
@@ -843,6 +853,29 @@ order by posts desc;
 
 
 -- ===========================================================================
+-- S11b. Blogs, journals and wikis, for the course and for its groups. Ultra has none of them,
+--       so conversion removes them (seen on production 2026-11-22, where the conversion log
+--       also left out journals). entries counts blog and journal entries. Wiki pages aren't
+--       in the reporting database, so a wiki's content can't be measured (entries is null).
+-- ===========================================================================
+with scope as ({SCOPE}),
+tools as (
+  select s.course_id, case when b.journal_ind = 'Y' then 'journal' else 'blog' end as kind, b.pk1,
+         b.title, b.groups_pk1 as group_pk, b.available_ind,
+         (select count(*) from blog_entry e where e.blog_pk1 = b.pk1) as entries
+  from scope s join blogs b on b.crsmain_pk1 = s.crs_pk
+  union all
+  select s.course_id, 'wiki', w.pk1, w.name, w.group_pk1, w.is_available, null
+  from scope s join wiki w on w.course_main_pk1 = s.crs_pk)
+select t.course_id, t.kind, t.pk1 as tool_pk, t.title, g.group_name, t.available_ind, t.entries,
+  initcap(t.kind) || ' "' || coalesce(t.title, '') || '"'
+    || case when g.group_name is not null then ' (group ' || g.group_name || ')' else '' end as label
+from tools t
+left join groups g on g.pk1 = t.group_pk
+order by t.course_id, t.kind, t.title;
+
+
+-- ===========================================================================
 -- S12. Test settings that matter at freeze and at conversion: time limit (minutes),
 --      auto-submit, attempts allowed, password, proctoring and LockDown Browser, and the
 --      open attempts on each test (tier 1 at cutover: a timed attempt left open during
@@ -905,6 +938,14 @@ order by s.course_id, gm.title, applies_to, g.group_name, cu.users_pk1;
 --      the bulk copy and convert is BulkCopyAndConvertOperation, and results holds the
 --      outcome message, including warnings (for example a missing LTI placement on restore).
 --      Three equality joins combined with union (not one OR join), so each can be hashed.
+--      conversion_log and conversion_log_summary: where the copy and convert task writes its
+--      conversion log in the Content Collection, predicted from the task's pk1 and the copy's
+--      course ID (the first ID in the subject) rather than read, because the Content Collection is a
+--      separate database. Seen on production 2026-11-22 for every copy in a batch of 104:
+--      /internal/courses/<copy course_id>/report/ReportFile__<pk1>_1convert.json (every item and
+--      what conversion did to it) and ..._Summary.json (counts by category). Viewable by an
+--      administrator at /bbcswebdav plus the path. A single course converted from the course
+--      writes ..._riskSummary.json instead of _Summary.json, but that isn't this task type.
 -- ===========================================================================
 with scope as ({SCOPE}),
 copy_tasks as (
@@ -924,9 +965,15 @@ select ids.course_id, t.pk1 as task_pk, t.task_type, t.status,
   case t.status when 'C' then 'complete' when 'E' then 'error' when 'I' then 'in progress' else t.status end as status_label,
   t.dtcreated, t.start_date, t.end_date,
   extract(epoch from (t.end_date - t.start_date))::int as seconds,
-  t.progress, regexp_replace(t.title, '^[^|]*\|[^|]*\|', '') as task_subject, left(t.results, 400) as results_text
+  t.progress, regexp_replace(t.title, '^[^|]*\|[^|]*\|', '') as task_subject, left(t.results, 400) as results_text,
+  log.path || '.json' as conversion_log, log.path || '_Summary.json' as conversion_log_summary
 from ids
 join queued_tasks t on t.pk1 = ids.pk1
+cross join lateral (
+  select case when t.task_type = 'BulkCopyAndConvertOperation' and t.title like 'copy|%'
+    then '/internal/courses/' || split_part(regexp_replace(t.title, '^[^|]*\|[^|]*\|', ''), ',', 1)
+         || '/report/ReportFile__' || t.pk1 || '_1convert'
+  end as path) log
 order by ids.course_id, t.dtcreated;
 
 
@@ -978,13 +1025,13 @@ order by r.registry_key;
 with pairs as ({PAIRS}),                                -- orig_course_id, new_course_id
 cols as (                                    -- every column on both sides: 'o' the Original, 'n' the copy
   select 'o' as side, p.orig_course_id, p.new_course_id, gm.pk1 as col_pk, gm.title, gm.score_provider_handle,
-         gm.calculated_ind, gm.visible_ind, gm.visible_in_book_ind, gm.course_contents_pk1
+         gm.calculated_ind, gm.visible_ind, gm.visible_in_book_ind, gm.course_contents_pk1, gm.position as gb_position
   from pairs p
   join course_main cm on cm.course_id = p.orig_course_id
   join gradebook_main gm on gm.crsmain_pk1 = cm.pk1 and coalesce(gm.deleted_ind, 'N') = 'N'
   union all
   select 'n', p.orig_course_id, p.new_course_id, gm.pk1, gm.title, gm.score_provider_handle,
-         gm.calculated_ind, gm.visible_ind, gm.visible_in_book_ind, gm.course_contents_pk1
+         gm.calculated_ind, gm.visible_ind, gm.visible_in_book_ind, gm.course_contents_pk1, gm.position
   from pairs p
   join course_main cm on cm.course_id = p.new_course_id
   join gradebook_main gm on gm.crsmain_pk1 = cm.pk1 and coalesce(gm.deleted_ind, 'N') = 'N'),
@@ -998,21 +1045,25 @@ normed as (
   left join course_contents par on par.pk1 = cc.parent_pk1
   cross join lateral (
     -- Title normalization, written once for both sides, the same steps in the same order as norm()
-    -- in compare.py: real tags out (a tag starts with a letter, / or !, so the < > conversion makes
-    -- of guillemets survive), common entities decoded (&amp; last), typography plain-texted, spaces
-    -- collapsed, lower case.
+    -- in compare.py: the default columns' language keys read as their English titles (conversion
+    -- renames 'OutcomeDefinition.Total.title' to 'Total'), real tags out (a tag starts with a letter,
+    -- / or !, so the < > conversion makes of guillemets survive), common entities decoded
+    -- (&amp; last), typography plain-texted, spaces collapsed, lower case.
     select max(y.v) filter (where x.k = 'c') as c_norm, max(y.v) filter (where x.k = 'p') as p_norm,
            max(y.v) filter (where x.k = 't') as t_norm
     from (values ('c', cc.title), ('p', par.title), ('t', c.title)) as x(k, raw)
     cross join lateral (select lower(trim(regexp_replace(translate(
         replace(replace(replace(replace(replace(replace(
-          regexp_replace(x.raw, '<[A-Za-z/!][^>]*>', '', 'g'),
+          regexp_replace(case x.raw when 'OutcomeDefinition.Total.title' then 'Total'
+                                    when 'OutcomeDefinition.WeightedTotal.title' then 'Weighted Total'
+                                    else x.raw end, '<[A-Za-z/!][^>]*>', '', 'g'),
           '&nbsp;', ' '), '&quot;', '"'), '&#39;', ''''), '&lt;', '<'), '&gt;', '>'), '&amp;', '&'),
         '–—‘’“”«»' || chr(160), '--''''""<> '), '\s+', ' ', 'g'))) as v) y) nm),
 o as (select * from normed where side = 'o'),
 n as (select * from normed where side = 'n'),
 cand as (
   select o.*, n.col_pk as new_col_pk, n.visible_ind as new_visible_ind, n.visible_in_book_ind as new_in_book_ind,
+         n.gb_position as new_gb_position,
     case
       when o.c_norm is not null and n.c_norm = o.c_norm and n.h_norm = o.h_norm
            and n.p_norm is not distinct from o.p_norm                 then 1  -- item, type, parent
@@ -1032,18 +1083,20 @@ vis as (                                   -- tie-break 1: keep candidates with 
   select b.*, bool_or(b.same_vis) over (partition by b.col_pk) as any_same_vis  -- (to learners and
   from best b),                                                                 --  in the Grade Center)
 grp as (
-  select v.col_pk, v.new_course_id, v.best_level,
+  select v.col_pk, v.new_course_id, v.best_level, max(v.gb_position) as o_position,
          count(*)                                                        as n_all,
          count(*) filter (where v.same_vis or not v.any_same_vis)        as n_cand,
-         string_agg(v.new_col_pk::text, ',' order by v.new_col_pk)
+         string_agg(v.new_col_pk::text, ',' order by v.new_gb_position nulls last, v.new_col_pk)
            filter (where v.same_vis or not v.any_same_vis)               as cand_set,
          string_agg(v.new_col_pk::text, ', ' order by v.new_col_pk)      as candidates
   from vis v group by v.col_pk, v.new_course_id, v.best_level),
 ranked as (                                -- tie-break 2: Original columns that share the same
-  select g.*,                              -- candidate set pair off in creation order (pk), since
-         row_number() over (partition by g.new_course_id, g.cand_set order by g.col_pk) as o_rank,
+  select g.*,                              -- candidate set pair off in Grade Center order
+         row_number() over (partition by g.new_course_id, g.cand_set                  -- (position),
+                            order by g.o_position nulls last, g.col_pk) as o_rank,   -- then pk.
          count(*) over (partition by g.new_course_id, g.cand_set)                     as n_orig
-  from grp g)                              -- the copy keeps the columns in the same order
+  from grp g)                              -- The copy keeps the Grade Center order, not the
+                                           -- creation order (checked on production 2026-11-22)
 select o.orig_course_id, o.new_course_id, o.col_pk as orig_col_pk, o.title, o.content_title,
   o.score_provider_handle, o.calculated_ind, o.visible_ind,
   -- More Original columns share the candidates than the copy has (two 'Course Home' columns with no
