@@ -5,7 +5,9 @@ converted from the Original course view to the Ultra course view. It reads the B
 through the Direct Data Access (DDA) service and writes plain-language reports.
 
 This guide is for the people who run conversion batches and read the reports. How the tool is built,
-and how to change its rules or queries, is in [README.md](README.md).
+and how to change its rules or queries, is in [README.md](README.md). For the people who review
+converted courses and make the manual fixes, [HANDOFF_REPORT_GUIDE.md](HANDOFF_REPORT_GUIDE.md) explains
+the hand-off report finding by finding; it's written to share with them.
 
 ## Contents
 
@@ -225,9 +227,11 @@ learners its baseline read.
 
 ### 3. Run the copy and convert, and watch it
 
-The copy itself happens in the LMS, not in convscan. Make the Originals unavailable to learners first:
-bulk copy and convert skips courses that are available. Then start the copy and convert. Blackboard
-runs two conversions at a time, so a large batch takes a while.
+The copy itself happens in the LMS, not in convscan. Make the Originals unavailable to learners first,
+so their work stops changing while the copy is made. (Blackboard's help says bulk copy and convert
+skips available courses; in practice it has copied them, so don't rely on that.) Then start the copy
+and convert. Blackboard runs two conversions at a time, so a large batch takes a while. Bulk copy and
+convert makes no archive of the Original: the Original itself is the fallback.
 
 ```
 convscan tasks --manifest batch01.csv --wait
@@ -246,6 +250,9 @@ course, a batch summary and the **ID map** (`idmap.csv`).
 convscan post --manifest batch01.csv --baseline batch01_pre --out batch01_post
 ```
 
+If the copies were made without learner activity (a test copy, say), add `--no-students`: student
+counts and learner records left in the Original then show as Expected, not Different.
+
 A large batch of copies is a lot of new data, and the replica can fall further behind than usual while
 it catches up. A scan of half-copied courses would report losses that aren't real, so `post` won't run
 while the replica is more than 300 seconds behind (`max_replica_lag_s`). Wait a few minutes and run it
@@ -258,8 +265,8 @@ Some losses are known and have known fixes, such as restoring groups or re-enter
 answer values. The hand-off report marks them **Needs action**. Fix them, then run `post` again under a
 new name, against the same baseline. The repaired items should now read **Same**.
 
-Release a course to learners when its report has no "Needs action" rows left and the institution has
-checked what the report asks them to check.
+Release a course to learners when its report has no "Needs action" rows left, its "Different" rows are
+explained, and the institution has checked what the report asks them to check.
 
 ## Read the reports
 
@@ -298,31 +305,23 @@ over, and there's a script to restore them). One not marked known needs a closer
 
 ### The hand-off report
 
-It opens with the copy task's outcome, then lists every check comparing the Ultra copy with the
-baseline: the course language pack, members, content, availability, blogs, journals and wikis, grade
-columns, groups, release conditions, partial credit,
-question types and sources, test exceptions, work in progress, the grades and attempts of every learner
-in progress, their SCORM resume state, and totals for unavailable and disabled students. Each check has
-a result:
+It opens with a Summary (IDs, learner counts, the conversion log's path, and a Status line: ready,
+differences to review, or items needing action), then lists every check comparing the Ultra copy with
+the baseline: the course language pack, members, content, availability, blogs, group journals and
+wikis, grade columns, groups, release conditions, partial credit, question types and sources, test
+exceptions, work in progress, the grades and attempts of every learner in progress, their SCORM resume
+state, and totals for unavailable and disabled students. Each check has a result: Same, Expected,
+Expected, should fix (tidy after the course opens), Different (find out why), Needs action (a known
+loss to repair, then scan again) or Not checked.
 
-| Result | Meaning | What to do |
-|---|---|---|
-| Same | Matches the Original | Nothing |
-| Expected | Changed in a way conversion always changes it (the extra folder levels it adds, titles losing their formatting) | Nothing |
-| Expected, should fix | Changed in a way conversion always changes it, with nothing lost for learners, but the course reads better once it's put back: folders moved up for nesting, items wrapped in a folder of their own name, undeployed tests in a hidden folder (and their grade columns) | Nothing before release. Fix it after the course opens. The report lists these in their own section, apart from what blocks release |
-| Different | Changed in a way that needs a look | Find out why before release |
-| Needs action | A known loss (groups to restore, answer values to re-enter) | Repair, then scan again |
-| Not checked | The data wasn't there to compare | Check another way, or rerun with the missing queries |
+[HANDOFF_REPORT_GUIDE.md](HANDOFF_REPORT_GUIDE.md) has the full reading: every section, result and
+check, what to do about each finding, and what to check in the Ultra course by hand. Share it with
+whoever reviews the courses.
 
-The Summary also gives the path of the copy's conversion log in the Content Collection: the record the
-copy and convert task writes of every item and what conversion did to it, with a second file of
-counts by category. convscan doesn't read the log (it's not in the reporting database), so it lists
-the path for anyone who wants that detail. An administrator can open either file by adding `/bbcswebdav`
-in front of the path, after the site's address. The log reports some things the checks don't, such as
-embedded links or images that failed, attachments on test questions, and SCORM packages it couldn't
-convert cleanly. It misses others the checks catch, such as hidden items that learners can now see.
-It also lists a change to every test's deployment and result-release settings: that happens to all
-tests, so check test settings in the Ultra copy as part of every review.
+The conversion log is the record the copy and convert task writes of every item and what conversion
+did to it, with a second file of counts by category. convscan doesn't read it (it's in the Content
+Collection, not the reporting database), so it gives the path, which an administrator can open by
+adding `/bbcswebdav` in front of it, after the site's address.
 
 Learners may keep working in the Originals after the pre-scan. That isn't counted as a loss: the
 post-scan re-reads the Originals, and a copy that matches either the baseline or the Original as it is
@@ -344,12 +343,32 @@ also carries each course's external ID (`orig_batch_uid`, `new_batch_uid`). For 
 | Status | Meaning |
 |---|---|
 | `matched` | One column in the copy fits |
-| `matched (visibility tie-break)`, `matched (order tie-break)` | Several columns share a title (four "Total" columns, say); paired by visibility, then by creation order |
+| `matched (visibility tie-break)`, `matched (order tie-break)` | Several columns share a title (four "Total" columns, say); paired by visibility, then by their order in the Grade Center |
 | `ambiguous` | More than one candidate and no way to choose, or more Original columns than candidates in the copy (two "Course Home" columns, one in the copy). `new_pk1` is blank. Resolve by hand before hand-off |
 | `not found` | No column in the copy. Resolve before hand-off |
 | `removed in Ultra (weighted total)` | Ultra drops the weighted total column |
 | `removed in Ultra (default total, nothing graded)` | Ultra drops the default Total column when every column in the course is calculated, so there's nothing to total |
 | `new in Ultra` | A column only the copy has, for example for an undeployed test. Usually safe to ignore |
+| `not in the Original` | A tracked column (below) that the Original no longer has, for example because it was deleted. Tell the system that tracks it |
+
+**When only some columns matter.** An outside system often tracks just some grade columns (the ones that
+count toward a certificate, say). Give convscan that list and the hand-off reports show only those
+columns, which is what the system's owner needs to update. To set it up:
+
+1. Make a CSV with a header row and one Original grade column per row. `orig_pk1` (the Original's
+   `gradebook_main.pk1`) is required; `orig_course_id` and `title` are optional, and with
+   `orig_course_id` convscan can also report tracked columns that are no longer in the Original.
+
+   ```
+   orig_pk1,orig_course_id,title
+   1002,DEMO101,Module 1 Quiz
+   ```
+
+2. Point the `tracked_columns` setting at it, then run `post` (or `render`) as usual.
+
+Each hand-off report's ID map then lists the course's tracked columns only, or says it has none. The
+batch summary gains a "Tracked columns" count per course, and `idmap.csv` keeps every column, with a
+`tracked` column (`Y` or `N`) to filter on.
 
 ## Look after the data
 
@@ -389,6 +408,10 @@ live in the database at all. The reports list these under "Not checked":
 - **Links inside SCORM packages and Content Collection pages** that point back to the Original course.
 - **Whether linked Content Collection files still exist.**
 - **Calculated column values,** which are worked out when displayed, not stored.
+- **Embedded links and images that failed to convert, and attachments on test questions.** The
+  conversion log names these (its path is in each hand-off report).
+- **Test settings.** Every test's deployment and result-release settings change in conversion, so
+  review them in each Ultra copy.
 - **Each record of unavailable and disabled students,** by default: they're compared as totals.
   A difference in the totals says something was lost, not whose; rerun with `--all-learners` to find out.
 - **Systems outside the LMS** that store course or column IDs: give them the ID map.
@@ -484,6 +507,7 @@ read from the config file's folder.
 | `learner_queries` | true | false skips the per-learner queries, like `--no-learner` |
 | `max_replica_lag_s` | 300 | `post` won't run while the replica trails production by more than this |
 | `nesting_what_if` | true | The nesting finding says how many folders would still move with the additional nesting level, and marks it a decision. Set false once the site's setting has been decided. Takes effect on `render` too |
+| `tracked_columns` | none | A CSV of the Original grade columns an outside system tracks (header `orig_pk1`; optional `orig_course_id`, `title`). The hand-off ID map then shows only those. See "The ID map" |
 
 ### Environment variables
 
@@ -514,6 +538,8 @@ read from the config file's folder.
 | In progress | A student whose membership is enabled and available: they can still open the course and resume |
 | Unavailable | A membership whose learner has completed, or whose access has expired. The copy keeps it; the scan counts its records |
 | Run | One scan, under a name, with a data folder and a reports folder |
+| Conversion log | The record bulk copy and convert writes for each copy in the Content Collection: every item and what conversion did to it |
+| Tracked column | A grade column an outside system stores the ID of, listed in the `tracked_columns` file |
 | Release condition | A rule that controls when learners see an item (for example, after a score on a test) |
 | Partial credit | Points for an answer that is partly right |
 | SCORM | A standard for packaged e-learning. Its player saves each learner's place, so they can resume |

@@ -57,6 +57,31 @@ def test_handoff_reports_losses_and_matches(tmp_path):
     assert "Ready to verify and release" in clean
 
 
+def test_tracked_columns_in_the_reports(tmp_path):
+    """With tracked_columns set, the hand-off ID map lists only tracked columns, the batch summary counts
+    them, and idmap.csv marks every column."""
+    pre_dir, post_dir = sample_data.write_runs(tmp_path)
+    tracked = tmp_path / "tracked.csv"
+    tracked.write_text("orig_pk1,orig_course_id,title\n1002,DEMO101,Module 1 Quiz\n1999,DEMO101,Old quiz\n",
+                       encoding="utf-8")
+    cfg = config.load(None)
+    cfg["prepared_for"] = "Sample University"
+    cfg["tracked_columns"] = tracked
+    pre_run, pre = load_run(pre_dir)
+    post_run, post = load_run(post_dir)
+    report.render_post(post_dir, post_run, post, pre_run, pre, cfg)
+    out = post_dir / "reports"
+    text = (out / "DEMO101_handoff.md").read_text(encoding="utf-8")
+    assert "This course has 2: 1 matched, **1 not matched**" in text
+    assert "| gradebook_main | 1002 | 9002 |" in text and "| gradebook_main | 1003 |" not in text   # untracked left out
+    assert "| gradebook_main | 1999 |  | Old quiz |" in text and "not in the Original" in text
+    assert "None of this course's grade columns is on the list" in (out / "DEMO102_handoff.md").read_text(encoding="utf-8")
+    summary = (out / "batch_summary.md").read_text(encoding="utf-8")
+    assert "| Tracked columns |" in summary and "1 of 2 matched, **1 not**" in summary and "| none |" in summary
+    rows = list(csv.DictReader(open(out / "idmap.csv", encoding="utf-8")))
+    assert {r["tracked"] for r in rows if r["kind"] == "grade column"} == {"Y", "N"}
+
+
 def test_inactive_totals_that_differ_are_reported():
     from convscan import compare
     row = lambda c, grades, scorm: {"course_id": c, "state": "unavailable", "learners": 1, "grade_rows": grades,

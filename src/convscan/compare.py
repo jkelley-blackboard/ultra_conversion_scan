@@ -218,8 +218,8 @@ def check_copy_task(p: Pair):
 
 
 def check_language_pack(p: Pair):
-    """The course's language pack (S1 locale): bulk copy and convert drops it. Listed only when the
-    Original or the copy has one, and only for runs whose S1 read it."""
+    """The course's language pack (S1 locale). Conversion drops a custom pack, a known loss that can only
+    be reported. Listed only when the Original or the copy has one, and only for runs whose S1 read it."""
     if not p.both("S1"):
         return
     a, b = _one(p.base, "S1", p.o), _one(p.post, "S1", p.n)
@@ -231,9 +231,14 @@ def check_language_pack(p: Pair):
     enforced = " (enforced in the Original)" if a.get("is_locale_enforced") == "Y" else ""
     if ol == nl:
         p.add("Course", "Language pack", ol, nl, SAME)
+    elif ol and not nl and a.get("locale_custom") in (True, "true", "True"):
+        p.add("Course", "Language pack", ol, "site default", EXPECTED,
+              f"Known loss: conversion drops custom language packs, so the copy uses the site default in place "
+              f"of {ol}{enforced}. Nothing to fix; let the course team know.")
     elif ol and not nl:
-        p.add("Course", "Language pack", ol, "site default", ACTION,
-              f"Conversion dropped the course's language pack {ol}{enforced}. Set it again on the copy.")
+        p.add("Course", "Language pack", ol, "site default", DIFFERENT,
+              f"The copy lost the language pack {ol}{enforced}, which isn't a custom pack: conversion normally "
+              "keeps Blackboard's packs.")
     else:
         p.add("Course", "Language pack", ol or "site default", nl, DIFFERENT)
 
@@ -547,31 +552,36 @@ def check_availability(p: Pair):
 
 
 def check_blogs_journals_wikis(p: Pair):
-    """Blogs, journals and wikis (S11b), for the course and its groups. Ultra has none, so the copy
-    should have none: Expected when they held no entries, Needs action when blogs or journals had
-    entries, and Different when there's a wiki, whose pages the scan can't count."""
+    """Blogs, group journals and wikis (S11b), for the course and its groups. Conversion removes them
+    (only individual course journals survive, and those are left out here), so the copy should have
+    none: Expected when they held no entries, Needs action when blogs or journals had entries, and
+    Different when there's a wiki, whose pages the scan can't count."""
     if not p.both("S11b"):
         return
-    orows, nrows = p.orig("S11b"), p.copy("S11b")
+
+    def removed(rows):   # runs saved before S11b had 'survives' count every row
+        return [r for r in rows if r.get("survives") not in (True, "true", "True")]
+
+    orows, nrows = removed(p.orig("S11b")), removed(p.copy("S11b"))
     if not orows and not nrows:
         return
     ov, nv = len(orows), len(nrows)
     labels = _list(r.get("label") for r in orows)
     entries = sum(int(r.get("entries") or 0) for r in orows)
     wikis = [r for r in orows if r.get("kind") == "wiki"]
+    check = "Blogs, group journals and wikis"
     if ov == nv:
-        p.add("Content", "Blogs, journals and wikis", ov, nv, SAME)
+        p.add("Content", check, ov, nv, SAME)
     elif entries:
-        p.add("Content", "Blogs, journals and wikis", ov, nv, ACTION,
-              f"Removed by conversion (Ultra has none), with {entries} blog and journal entries: {labels}. "
+        p.add("Content", check, ov, nv, ACTION,
+              f"Removed by conversion, with {entries} blog and journal entries: {labels}. "
               "Keep what learners need another way.")
     elif wikis:
-        p.add("Content", "Blogs, journals and wikis", ov, nv, DIFFERENT,
-              f"Removed by conversion (Ultra has none): {labels}. Blogs and journals had no entries, but the "
-              "scan can't count wiki pages: check the wikis in the Original before release.")
+        p.add("Content", check, ov, nv, DIFFERENT,
+              f"Removed by conversion: {labels}. Blogs and journals had no entries, but the scan can't count "
+              "wiki pages: check the wikis in the Original before release.")
     else:
-        p.add("Content", "Blogs, journals and wikis", ov, nv, EXPECTED,
-              f"Removed by conversion (Ultra has none); none had entries: {labels}.")
+        p.add("Content", check, ov, nv, EXPECTED, f"Removed by conversion; none had entries: {labels}.")
 
 
 def check_grade_columns(p: Pair):
@@ -1091,4 +1101,4 @@ def id_map(o: str, n: str, base: dict, post: dict) -> list[dict]:
 # (course_main or gradebook_main), as stored in the database and read through DDA.
 ID_MAP_COLUMNS = ("orig_course_id", "new_course_id", "kind", "table", "orig_pk1", "new_pk1", "title",
                   "orig_course_contents_pk1", "new_course_contents_pk1", "attached_item",
-                  "orig_batch_uid", "new_batch_uid", "match_status")
+                  "orig_batch_uid", "new_batch_uid", "match_status", "tracked")

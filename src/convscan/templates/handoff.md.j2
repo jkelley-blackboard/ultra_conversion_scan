@@ -67,7 +67,11 @@ These folders or learning modules were nested deeper in the Original than the si
 {% endif %}
 ## ID map
 
+{% if tracked_on %}
+The grade columns an outside system tracks (the `tracked_columns` list), matched to the Ultra copy by their attached item. {% if tracked_counts.tracked %}This course has {{ tracked_counts.tracked }}: {{ tracked_counts.matched }} matched{% if tracked_counts.other %}, **{{ tracked_counts.other }} not matched**, to resolve before hand-off{% endif %}.{% else %}None of this course's grade columns is on the list, so there's nothing to map.{% endif %} Every column, tracked or not, is in `idmap.csv` (column `tracked`), with the course IDs and external IDs. IDs are the numeric primary keys as stored in the database: `pk1` is `course_main.pk1` on the course row and `gradebook_main.pk1` on a grade column row; `course_contents_pk1` is `gradebook_main.course_contents_pk1`, the item the column belongs to.
+{% else %}
 Every grade column in the Original, matched to the Ultra copy by its attached item. The full map for the batch is in `idmap.csv`, under the same column names, plus the course IDs and external IDs. IDs are the numeric primary keys as stored in the database: `pk1` is `course_main.pk1` on the course row and `gradebook_main.pk1` on a grade column row; `course_contents_pk1` is `gradebook_main.course_contents_pk1`, the item the column belongs to.
+{% endif %}
 
 | `table` | `orig_pk1` | `new_pk1` | `title` | `attached_item` | `orig_course_contents_pk1` | `new_course_contents_pk1` | `match_status` |
 |---|---|---|---|---|---|---|---|

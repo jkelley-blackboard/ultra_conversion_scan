@@ -399,8 +399,8 @@ def test_conversion_log_path_is_predicted_from_the_copy_task():
 
 
 def test_language_pack_rule_and_check():
-    """A course language pack is flagged before conversion, and its loss needs action after it."""
-    from convscan.compare import ACTION, SAME, check_language_pack
+    """A custom course language pack is flagged before conversion; its loss is reported, not fixed."""
+    from convscan.compare import DIFFERENT, EXPECTED, SAME, check_language_pack
     from convscan.config import PACKAGE
     doc = rules.load_rules(PACKAGE / "rules" / "default.yaml")
     s1 = lambda c, loc, enf="N", custom=False: {"course_id": c, "locale": loc, "is_locale_enforced": enf,
@@ -409,10 +409,13 @@ def test_language_pack_rule_and_check():
     assert "en_GB_custom" in fired([s1("C1", "en_GB_custom", custom=True)])["course_language_pack"]["says"]
     assert "course_language_pack" not in fired([s1("C1", "fr_FR")])      # Blackboard packs are kept
     assert "course_language_pack" not in fired([s1("C1", "")])
-    p = _pair({"S1": [s1("C1", "en_GB_custom", "Y")]}, {"S1": [s1("U-C1", "", "Y")]})
+    p = _pair({"S1": [s1("C1", "en_GB_custom", "Y", custom=True)]}, {"S1": [s1("U-C1", "", "Y")]})
     check_language_pack(p)
     c = _status(p, "Language pack")
-    assert c["status"] == ACTION and "en_GB_custom (enforced in the Original)" in c["note"]
+    assert c["status"] == EXPECTED and "en_GB_custom (enforced in the Original)" in c["note"]   # report only
+    p = _pair({"S1": [s1("C1", "fr_FR")]}, {"S1": [s1("U-C1", "")]})
+    check_language_pack(p)
+    assert _status(p, "Language pack")["status"] == DIFFERENT          # a Blackboard pack should survive
     p = _pair({"S1": [s1("C1", "en_US")]}, {"S1": [s1("U-C1", "en_US")]})
     check_language_pack(p)
     assert _status(p, "Language pack")["status"] == SAME
@@ -430,23 +433,55 @@ def test_blogs_journals_wikis_rule_and_check():
     from convscan.compare import ACTION, DIFFERENT, EXPECTED, check_blogs_journals_wikis
     from convscan.config import PACKAGE
     doc = rules.load_rules(PACKAGE / "rules" / "default.yaml")
-    tool = lambda kind, entries: {"course_id": "C1", "kind": kind, "title": "QA", "entries": entries,
-                                  "label": f'{kind.title()} "QA" (group QA)'}
+    tool = lambda kind, entries, survives=False: {"course_id": "C1", "kind": kind, "title": "QA", "entries": entries,
+                                                  "survives": survives, "label": f'{kind.title()} "QA" (group QA)'}
     found = {f["id"]: f for f in rules.evaluate(doc, {"S11b": [tool("blog", 3), tool("wiki", None)]}, "C1",
                                                 {"S11b"}, {})[0]}
     assert 'Blog "QA" (group QA)' in found["blogs_journals_wikis"]["says"]
     assert "3 blog and journal entries" in found["blogs_journals_wikis"]["says"]
+    course_journal = tool("journal", 5, survives=True)       # an individual journal survives conversion
+    assert "blogs_journals_wikis" not in {f["id"] for f in rules.evaluate(doc, {"S11b": [course_journal]}, "C1",
+                                                                           {"S11b"}, {})[0]}
 
     def status(rows):
         p = _pair({"S11b": rows}, {"S11b": []})
         check_blogs_journals_wikis(p)
-        return _status(p, "Blogs, journals and wikis")["status"]
+        return _status(p, "Blogs, group journals and wikis")["status"]
     assert status([tool("blog", 0), tool("journal", 0)]) == EXPECTED
     assert status([tool("blog", 2)]) == ACTION
     assert status([tool("journal", 0), tool("wiki", None)]) == DIFFERENT
-    p = _pair({"S11b": []}, {"S11b": []})
-    check_blogs_journals_wikis(p)
-    assert not p.checks
+    for rows in ([], [course_journal]):
+        p = _pair({"S11b": rows}, {"S11b": []})
+        check_blogs_journals_wikis(p)
+        assert not p.checks
+
+
+def test_tracked_columns_limit_the_id_map(tmp_path):
+    """tracked_columns marks each column tracked or not, adds tracked columns gone from the Original, and
+    counts them; off, nothing changes."""
+    from convscan.compare import ID_MAP_COLUMNS
+    from convscan.report import apply_tracked, load_tracked
+    f = tmp_path / "tracked.csv"
+    f.write_text("orig_pk1,orig_course_id,title\n11,C1,Quiz 1\n13,C1,Deleted quiz\n99,C2,Other course\n",
+                 encoding="utf-8")
+    tracked = load_tracked(f)
+    assert set(tracked) == {"11", "13", "99"}
+    row = lambda pk, new, status: dict(dict.fromkeys(ID_MAP_COLUMNS, ""), orig_course_id="C1", new_course_id="U-C1",
+                                       kind="grade column", table="gradebook_main", orig_pk1=pk, new_pk1=new,
+                                       match_status=status)
+    idmap = [dict(dict.fromkeys(ID_MAP_COLUMNS, ""), kind="course"), row(11, 21, "matched"), row(12, 22, "matched"),
+             row("", 23, "new in Ultra")]
+    counts = apply_tracked(idmap, tracked, "C1", "U-C1")
+    assert [r["tracked"] for r in idmap[1:4]] == ["Y", "N", "N"]
+    gone = idmap[-1]
+    assert gone["orig_pk1"] == 13 and gone["match_status"] == "not in the Original" and gone["title"] == "Deleted quiz"
+    assert counts == {"tracked": 2, "matched": 1, "other": 1}
+    assert apply_tracked([row(11, 21, "matched")], None, "C1", "U-C1") == {}
+    bad = tmp_path / "bad.csv"
+    bad.write_text("ASSESSMENT_ID\n11\n", encoding="utf-8")
+    import pytest
+    with pytest.raises(SystemExit):
+        load_tracked(bad)
 
 
 def test_discussion_links_added_in_the_discussions_folder_are_expected():

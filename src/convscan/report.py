@@ -12,6 +12,52 @@ from . import __version__, compare, rules
 from .compare import _one, _rows   # one course's rows, from the batch's rows indexed once by course
 
 
+def load_tracked(path) -> dict | None:
+    """The tracked_columns CSV: {Original grade column pk1 (text): {"orig_course_id", "title"}}, or None
+    when the setting is off. The header must have orig_pk1; orig_course_id and title are optional."""
+    if not path:
+        return None
+    path = pathlib.Path(path)
+    if not path.exists():
+        raise SystemExit(f"tracked_columns: {path} doesn't exist")
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        if "orig_pk1" not in (reader.fieldnames or []):
+            raise SystemExit(f"tracked_columns: {path} needs an orig_pk1 column (Original gradebook_main.pk1)")
+        out = {}
+        for r in reader:
+            pk = str(r.get("orig_pk1") or "").strip()
+            if pk.isdigit():
+                out[pk] = {"orig_course_id": (r.get("orig_course_id") or "").strip(),
+                           "title": (r.get("title") or "").strip()}
+    return out
+
+
+def apply_tracked(idmap: list[dict], tracked: dict | None, o: str, n: str) -> dict:
+    """Mark each grade column row tracked Y/N, add a row for each tracked column of this course that
+    isn't in the Original any more, and return this course's tracked counts (empty when off)."""
+    if tracked is None:
+        return {}
+    present = set()
+    for r in idmap:
+        if r["kind"] == "grade column" and r["orig_pk1"] != "":
+            pk = str(r["orig_pk1"])
+            r["tracked"] = "Y" if pk in tracked else "N"
+            present.add(pk)
+        elif r["kind"] == "grade column":
+            r["tracked"] = "N"           # new in Ultra: no Original column to track
+    for pk, t in sorted(tracked.items(), key=lambda kv: int(kv[0])):
+        if t["orig_course_id"] == o and pk not in present:
+            row = dict.fromkeys(compare.ID_MAP_COLUMNS, "")
+            row.update(orig_course_id=o, new_course_id=n, kind="grade column", table="gradebook_main",
+                       orig_pk1=int(pk), title=t["title"], match_status="not in the Original", tracked="Y")
+            idmap.append(row)
+    rows = [r for r in idmap if r.get("tracked") == "Y"]
+    return {"tracked": len(rows),
+            "matched": sum(1 for r in rows if str(r["match_status"]).startswith("matched")),
+            "other": sum(1 for r in rows if not str(r["match_status"]).startswith("matched"))}
+
+
 def course_facts(data: dict, cid: str) -> dict:
     """Plain counts for the 'The course' table. Missing queries give blanks, not zeros."""
     s1, s2, s3, s5b, s11 = (_one(data, q, cid) for q in ("S1", "S2", "S3", "S5b", "S11"))
@@ -146,10 +192,13 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
     common = {"run": run, "base_run": base_run, "cfg": cfg, "version": __version__,
               "settings": site_settings(data)}
     written, summary, all_map, all_diffs = [], [], [], []
+    tracked = load_tracked(cfg.get("tracked_columns"))
+    common["tracked_on"] = tracked is not None
     for o, n in run["pairs"]:
         checks, diffs = compare.compare_course(o, n, base, data, ran_base, ran_post, labels=labels,
                                                students_copied=run.get("students_copied", True))
         idmap = compare.id_map(o, n, base, data)
+        tracked_counts = apply_tracked(idmap, tracked, o, n)
         all_map += idmap
         all_diffs += diffs
         facts = course_facts(base, o)
@@ -159,16 +208,19 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
                      conversion_log=task.get("conversion_log"),
                      conversion_log_summary=task.get("conversion_log_summary"))
         statuses = {s: sum(1 for c in checks if c["status"] == s) for s in compare.STATUSES}
+        # With tracked_columns set, the report's ID map shows the course row and tracked columns only.
+        shown = idmap if tracked is None else [r for r in idmap if r["kind"] == "course" or r.get("tracked") == "Y"]
         map_counts = {}
-        for r in idmap:
+        for r in shown:
             if r["kind"] == "grade column":
                 map_counts[r["match_status"]] = map_counts.get(r["match_status"], 0) + 1
         path = out / f"{_safe(o)}_handoff.md"
         path.write_text(env.get_template("handoff.md.j2").render(
-            c=facts, checks=checks, statuses=statuses, idmap=idmap, map_counts=map_counts, **common),
+            c=facts, checks=checks, statuses=statuses, idmap=shown, map_counts=map_counts,
+            tracked_counts=tracked_counts, **common),
             encoding="utf-8")
         written.append(path)
-        summary.append({"c": facts, "statuses": statuses, "report": path.name})
+        summary.append({"c": facts, "statuses": statuses, "report": path.name, "tracked": tracked_counts})
     _write_csv(out / "idmap.csv", all_map, list(compare.ID_MAP_COLUMNS))
     _write_csv(run_dir / "data" / "diff_learner_records.csv", all_diffs,
                ["course_id", "users_pk1", "orig_col_pk", "new_col_pk", "field", "original", "copy"])

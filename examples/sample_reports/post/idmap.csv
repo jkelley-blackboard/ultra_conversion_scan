@@ -1,10 +1,10 @@
-orig_course_id,new_course_id,kind,table,orig_pk1,new_pk1,title,orig_course_contents_pk1,new_course_contents_pk1,attached_item,orig_batch_uid,new_batch_uid,match_status
-DEMO101,DEMO101-7777,course,course_main,101,901,Introduction to Portfolio Management,,,,DEMO101,DEMO101-7777,matched
-DEMO101,DEMO101-7777,grade column,gradebook_main,1002,9002,Module 1 Quiz,10002,90002,Module 1 Quiz,,,matched
-DEMO101,DEMO101-7777,grade column,gradebook_main,1003,9003,Placement Test,10003,90003,Placement Test,,,matched
-DEMO101,DEMO101-7777,grade column,gradebook_main,1006,9006,Module 1 Interactive,10006,90006,Module 1 Interactive,,,matched
-DEMO101,DEMO101-7777,grade column,gradebook_main,1008,,Weighted Total,,,,,,removed in Ultra (weighted total)
-DEMO101,DEMO101-7777,grade column,gradebook_main,1009,9009,Total,,,,,,matched
-DEMO102,DEMO102-7777,course,course_main,102,902,Ethics in Practice,,,,DEMO102,DEMO102-7777,matched
-DEMO102,DEMO102-7777,grade column,gradebook_main,1012,9012,Final Test,10012,90012,Final Test,,,matched
-DEMO102,DEMO102-7777,grade column,gradebook_main,1013,9013,Case Study,10013,90013,Case Study,,,matched
+orig_course_id,new_course_id,kind,table,orig_pk1,new_pk1,title,orig_course_contents_pk1,new_course_contents_pk1,attached_item,orig_batch_uid,new_batch_uid,match_status,tracked
+DEMO101,DEMO101-7777,course,course_main,101,901,Introduction to Portfolio Management,,,,DEMO101,DEMO101-7777,matched,
+DEMO101,DEMO101-7777,grade column,gradebook_main,1002,9002,Module 1 Quiz,10002,90002,Module 1 Quiz,,,matched,
+DEMO101,DEMO101-7777,grade column,gradebook_main,1003,9003,Placement Test,10003,90003,Placement Test,,,matched,
+DEMO101,DEMO101-7777,grade column,gradebook_main,1006,9006,Module 1 Interactive,10006,90006,Module 1 Interactive,,,matched,
+DEMO101,DEMO101-7777,grade column,gradebook_main,1008,,Weighted Total,,,,,,removed in Ultra (weighted total),
+DEMO101,DEMO101-7777,grade column,gradebook_main,1009,9009,Total,,,,,,matched,
+DEMO102,DEMO102-7777,course,course_main,102,902,Ethics in Practice,,,,DEMO102,DEMO102-7777,matched,
+DEMO102,DEMO102-7777,grade column,gradebook_main,1012,9012,Final Test,10012,90012,Final Test,,,matched,
+DEMO102,DEMO102-7777,grade column,gradebook_main,1013,9013,Case Study,10013,90013,Case Study,,,matched,

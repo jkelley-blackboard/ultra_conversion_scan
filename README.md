@@ -38,6 +38,10 @@ reports stay on the machine that runs them.
 
 ## Using it
 
+**[HANDOFF_REPORT_GUIDE.md](HANDOFF_REPORT_GUIDE.md)** is for the people who review converted courses
+and make the manual fixes: how to work through a hand-off report, and what to do about each finding.
+Written to share with institution teams.
+
 **[USER_GUIDE.md](USER_GUIDE.md)** is for the people who run batches and read the reports: install
 and connect, choosing courses, the five steps of a batch, reading each report, looking after the data,
 and what to do when something goes wrong. This README is for maintaining the tool.
@@ -115,7 +119,7 @@ a row per learner and are the large ones. S7, S8b and S10 read only students in 
 | S9 | Every release condition, with its groups and named learners |
 | S10 | Per learner in progress: SCORM attempts and a fingerprint of the saved resume state |
 | S11 | Discussion volume |
-| S11b | Blogs, journals and wikis, for the course and its groups |
+| S11b | Blogs, journals and wikis, for the course and its groups (individual journals marked as surviving) |
 | S12 | Test settings (time limit, auto-submit, attempts, passwords, proctoring) and open attempts |
 | S12b | Per learner or group: test exceptions (extra time or attempts) |
 | S13 | System tasks for each course (copy and convert, restore, follow-on tasks), with the path of each copy's conversion log, predicted from the task |
@@ -140,8 +144,8 @@ expected, not as differences:
   after submitting). The conversion log reports this once per test, for every test, so it isn't a
   per-course finding: check test settings in the Ultra copy as part of every review.
 - **A custom course language pack is dropped** (the copy uses the site default; Blackboard's own packs
-  are kept) and **blogs, journals and wikis are removed** (Ultra has none). Both are reported as
-  losses, not allowed for.
+  are kept): a known loss, reported as Expected. **Blogs, group journals and wikis are removed** (only
+  individual journals survive): reported as losses.
 - **A blank page** becomes a folder plus a document. **An assignment** becomes an Ultra assessment.
   **Multiple Choice** questions are stored as Multiple Answer. **Tests with instructions** gain a
   "Presentation Only" text block.
@@ -373,6 +377,23 @@ prints it, so a report can be traced to the code that made it. Each release is t
 | The reports and `idmap.csv` are stable enough for others to build on | 1.0.0 |
 
 Bump the version in the commit that makes the change, rebuild the sample reports, and add a line below.
+
+### 0.8.0 (2026-11-22)
+
+- **New setting `tracked_columns`:** a CSV of the Original grade columns an outside system tracks (header
+  `orig_pk1`; optional `orig_course_id`, `title`). The hand-off report's ID map then lists only those
+  columns (or says the course has none), the batch summary counts them per course, and tracked columns
+  the Original no longer has get a row, `not in the Original`. `idmap.csv` gains a `tracked` column
+  (`Y`, `N`, or blank with no list) and keeps every column. On a production site, 383 tracked columns in
+  164 courses across three batches all matched.
+- **Blogs, group journals and wikis:** S11b marks individual (course) journals as surviving, and the
+  rule and check leave them out. 0.7.0 said Ultra has none of these tools, which is wrong for individual
+  journals.
+- **Custom language pack:** a known loss to report, not fix. The rule moves to tier 3 with no fix to
+  make, and the hand-off check marks a lost custom pack Expected (a lost Blackboard pack is Different).
+- **New guide, [HANDOFF_REPORT_GUIDE.md](HANDOFF_REPORT_GUIDE.md):** for the teams who review converted
+  courses and fix them by hand. The user guide is brought up to date (available Originals do get copied,
+  `--no-students`, Different rows before release, the conversion log, test settings) and points to it.
 
 ### 0.7.0 (2026-11-22)
 

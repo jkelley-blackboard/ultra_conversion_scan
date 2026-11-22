@@ -29,5 +29,8 @@ max_replica_lag_s: 300                  # post won't run while the reporting dat
                                         # trails production by more than this; --ignore-lag overrides
 nesting_what_if: true                   # the preflight says what the additional nesting level would
                                         # change; false once the site's setting has been decided
+tracked_columns: null                   # CSV of the Original grade columns an outside system tracks
+                                        #   (header orig_pk1; optional orig_course_id, title). The
+                                        #   hand-off ID map then shows only those; null = every column
 rules: null                            # path to a rule table; null = the packaged default
 templates: null                         # folder of .md.j2 templates; null = the packaged ones

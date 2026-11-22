@@ -27,6 +27,9 @@ DEFAULTS = {
                                 # (false once the site's setting has been decided)
     "rules": None,
     "templates": None,
+    "tracked_columns": None,    # CSV of Original grade column IDs an outside system tracks (header
+                                # orig_pk1; optional orig_course_id, title). The ID map then reports
+                                # only those
 }
 
 
@@ -90,7 +93,9 @@ def load(path: str | None) -> dict:
         cfg["db"].update({k: v for k, v in db.items() if v is not None})
         cfg.update({k: v for k, v in data.items() if v is not None})
     base = pathlib.Path(path).resolve().parent if path else pathlib.Path.cwd()
-    for key in ("data_dir", "reports_dir"):   # relative paths are relative to the config file
+    for key in ("data_dir", "reports_dir", "tracked_columns"):   # relative paths: relative to the config file
+        if cfg[key] is None:
+            continue
         p = pathlib.Path(str(cfg[key])).expanduser()
         cfg[key] = p if p.is_absolute() else base / p
     cfg["rules"] = pathlib.Path(cfg["rules"]) if cfg["rules"] else PACKAGE / "rules" / "default.yaml"

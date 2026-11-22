@@ -853,10 +853,11 @@ order by posts desc;
 
 
 -- ===========================================================================
--- S11b. Blogs, journals and wikis, for the course and for its groups. Ultra has none of them,
---       so conversion removes them (seen on production 2026-11-22, where the conversion log
---       also left out journals). entries counts blog and journal entries. Wiki pages aren't
---       in the reporting database, so a wiki's content can't be measured (entries is null).
+-- S11b. Blogs, journals and wikis, for the course and for its groups. Conversion removes blogs,
+--       group journals and wikis; only individual (course) journals survive (survives = true).
+--       Group tools seen removed on production 2026-11-22, where the conversion log also left
+--       out journals. entries counts blog and journal entries. Wiki pages aren't in the
+--       reporting database, so a wiki's content can't be measured (entries is null).
 -- ===========================================================================
 with scope as ({SCOPE}),
 tools as (
@@ -868,6 +869,7 @@ tools as (
   select s.course_id, 'wiki', w.pk1, w.name, w.group_pk1, w.is_available, null
   from scope s join wiki w on w.course_main_pk1 = s.crs_pk)
 select t.course_id, t.kind, t.pk1 as tool_pk, t.title, g.group_name, t.available_ind, t.entries,
+  (t.kind = 'journal' and t.group_pk is null) as survives,
   initcap(t.kind) || ' "' || coalesce(t.title, '') || '"'
     || case when g.group_name is not null then ' (group ' || g.group_name || ')' else '' end as label
 from tools t

@@ -56,6 +56,7 @@ A course can be looked up by any of its three IDs: `/courses/_101_1`, `/courses/
 | `attached_item` | `course_contents.title` of that item |
 | `orig_batch_uid`, `new_batch_uid` | `course_main.batch_uid` (the external ID), on the course row only |
 | `match_status` | How the column was matched (below) |
+| `tracked` | `Y` when the column is on the `tracked_columns` list, `N` when not; blank when no list is set. With a list, the hand-off reports show tracked columns only |
 
 To read a learner's grades for a column in the copy, join on `gradebook_grade.gradebook_main_pk1` = `new_pk1`.
 
@@ -77,6 +78,7 @@ Titles are compared without HTML tags, entities (`&amp;`, `&quot;`), case, repea
 | `removed in Ultra (weighted total)` | Ultra doesn't keep the Weighted Total column |
 | `removed in Ultra (default total, nothing graded)` | Ultra drops the default Total when nothing in the course is graded |
 | `new in Ultra` | A column only the copy has, for example for an undeployed test |
+| `not in the Original` | A column on the `tracked_columns` list that the Original no longer has (deleted) |
 
 Deleted columns (`gradebook_main.deleted_ind` = `Y`) are left out everywhere.
 {% endif %}
@@ -145,7 +147,7 @@ Each finding in a report's "What to watch" is one rule applied to one query's ro
 | Items that conversion puts in a folder of their own | S3c | Items with `cnthndlr_handle` `resource/x-bb-document` |
 | Course links, Tool links | S3c | `cnthndlr_handle` `resource/x-bb-courselink`, `resource/x-bb-toollink` |
 | Content that conversion removes | S3c | `cnthndlr_handle` for wikis, blogs, achievements, module pages, syllabi and self and peer assessments |
-| Blogs, journals and wikis | S11b | `blogs` rows (`journal_ind` = `Y` for a journal) and `wiki` rows for the course and its groups, with `blog_entry` counts |
+| Blogs, group journals and wikis | S11b | `blogs` rows (`journal_ind` = `Y` for a journal) and `wiki` rows for the course and its groups, with `blog_entry` counts. Individual (course) journals survive conversion and are left out (`survives`) |
 | Custom course language pack | S1 | `course_main.locale` set to a custom pack (`locales.is_editable` = `Y`) |
 | Content types not yet covered by conversion testing | S3c | Any other `cnthndlr_handle` |
 | Items with display dates | S3 | `course_contents.start_date` or `end_date` set |
@@ -177,8 +179,8 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 |---|---|---|---|
 | Course | Copy exists | S1 | A `course_main` row with the new course ID |
 | Course | Copy and convert task, Failed system tasks | S13 | `queued_tasks.task_type`, `status`, `start_date`, `end_date`, `results` |
-| Course | Language pack | S1 | `course_main.locale` (blank is the site default), listed when either side has one. Needs action when the copy has lost it |
-| Content | Blogs, journals and wikis | S11b | Number of `blogs` and `wiki` rows. The copy should have none: Expected when the Original's had no `blog_entry` rows, Needs action when they had entries, Different when there's a wiki (its pages aren't in the reporting database) |
+| Course | Language pack | S1 | `course_main.locale` (blank is the site default), listed when either side has one. A lost custom pack (`locales.is_editable` = `Y`) is Expected, a known loss to report; a lost Blackboard pack is Different |
+| Content | Blogs, group journals and wikis | S11b | Number of `blogs` and `wiki` rows, leaving out individual journals. The copy should have none: Expected when the Original's had no `blog_entry` rows, Needs action when they had entries, Different when there's a wiki (its pages aren't in the reporting database) |
 | Summary | Conversion log (Content Collection) | S13 | Not compared: the path is predicted from the copy and convert task's `queued_tasks.pk1` and the copy's course ID, as `/internal/courses/<copy>/report/ReportFile__<pk1>_1convert.json` and `..._Summary.json`. The scan doesn't read the files, which are in the Content Collection, not the reporting database |
 | Members | Active members, Students, Students in progress, Students completed or expired, Disabled students | S2 | `course_users` counts, as in the pre-conversion report |
 | Content | Tests and assignments, SCORM items, Discussion links, LTI tool links, All items | S3 | `course_contents` counts by `cnthndlr_handle`. Extra discussion links are expected when all of them sit in the copy's hidden discussions folder (S3b `parent_title` = `INTERACTIVE`), where conversion links each forum the Original didn't link from content |
@@ -261,7 +263,7 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | S9 | Release conditions | `course_contents`, `avl_rule`, `avl_crit`, `avl_crit_acl_group`, `avl_crit_acl_user`, `gradebook_main`, `groups` |
 | S10 | Each learner's SCORM records | `scormpackage`, `scormregistration`, `scormactivity`, `scormactivityrt`, `course_users` |
 | S11 | Discussion volume | `conference_main`, `forum_main`, `msg_main` |
-| S11b | Blogs, journals and wikis | `blogs`, `blog_entry`, `wiki`, `groups` |
+| S11b | Blogs, journals and wikis (individual journals marked as surviving) | `blogs`, `blog_entry`, `wiki`, `groups` |
 | S12, S12b | Test settings and exceptions | `gradebook_main`, `course_assessment`, `attempt`, `user_test_option`, `groups` |
 | S13 | System tasks | `queued_tasks` |
 | S14 | Site conversion settings | `system_registry` |

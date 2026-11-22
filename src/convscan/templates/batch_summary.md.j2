@@ -12,9 +12,13 @@
 | {{ x.c.course_id }} | {{ x.c.course_name | replace("|", "/") }} | {{ x.c.in_progress | n }} | {{ x.counts[1] }} | {{ x.counts[2] }} | {{ x.counts[3] }} | {{ x.counts[0] }} | {{ x.decisions }} | [{{ x.report }}]({{ x.report }}) |
 {% endfor %}
 {% else %}
-| Original | Ultra copy | Name | Same | Expected | Expected, should fix | Different | Needs action | Not checked | Report |
-|---|---|---|---|---|---|---|---|---|---|
+| Original | Ultra copy | Name | Same | Expected | Expected, should fix | Different | Needs action | Not checked |{% if tracked_on %} Tracked columns |{% endif %} Report |
+|---|---|---|---|---|---|---|---|---|{% if tracked_on %}---|{% endif %}---|
 {% for x in courses %}
-| {{ x.c.course_id }} | {{ x.c.new_course_id }} | {{ x.c.course_name | replace("|", "/") }} | {{ x.statuses["same"] }} | {{ x.statuses["expected"] }} | {{ x.statuses["expected fix"] }} | {{ x.statuses["different"] }} | {{ x.statuses["action"] }} | {{ x.statuses["not checked"] }} | [{{ x.report }}]({{ x.report }}) |
+| {{ x.c.course_id }} | {{ x.c.new_course_id }} | {{ x.c.course_name | replace("|", "/") }} | {{ x.statuses["same"] }} | {{ x.statuses["expected"] }} | {{ x.statuses["expected fix"] }} | {{ x.statuses["different"] }} | {{ x.statuses["action"] }} | {{ x.statuses["not checked"] }} |{% if tracked_on %} {% if x.tracked.tracked %}{{ x.tracked.matched }} of {{ x.tracked.tracked }} matched{% if x.tracked.other %}, **{{ x.tracked.other }} not**{% endif %}{% else %}none{% endif %} |{% endif %} [{{ x.report }}]({{ x.report }}) |
 {% endfor %}
+{% if tracked_on %}
+
+Tracked columns: the grade columns on the `tracked_columns` list, and how many matched a column in the copy. Each hand-off report's ID map lists only these; `idmap.csv` has every column.
+{% endif %}
 {% endif %}
