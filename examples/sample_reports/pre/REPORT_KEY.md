@@ -100,7 +100,6 @@ Each finding in a report's "What to watch" is one rule applied to one query's ro
 | Folder descriptions that lose their formatting | S3e | Formatting tags in `course_contents.main_data`, with descriptions not becoming documents |
 | Folder descriptions that become documents | S3e | Any folder description, with descriptions becoming documents |
 | Items hidden from learners | S3b | `course_contents.available_ind` = `N` |
-| Items that conversion puts in a folder of their own | S3c | Items with `cnthndlr_handle` `resource/x-bb-document` |
 | Course links, Tool links | S3c | `cnthndlr_handle` `resource/x-bb-courselink`, `resource/x-bb-toollink` |
 | Content that conversion removes | S3c | `cnthndlr_handle` for wikis, blogs, achievements, module pages, syllabi and self and peer assessments |
 | Blogs, group journals and wikis | S11b | `blogs` rows (`journal_ind` = `Y` for a journal) and `wiki` rows for the course and its groups, with `blog_entry` counts. Individual (course) journals survive conversion and are left out (`survives`) |

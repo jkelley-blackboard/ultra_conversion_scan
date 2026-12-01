@@ -227,20 +227,22 @@ group by s.course_id, cc.cnthndlr_handle
 order by s.course_id, items desc;
 
 -- S3b. Item list with title path (for matching items between Original and copy, M1).
---      Path is the chain of parent titles; conversion adds wrappers, so match on the
---      item's own title, handler and nearest parent title, not the full path.
+--      Path is the chain of parent titles; conversion adds levels (an Ultra document is a
+--      folder holding its body), so match on the item's own title, handler and nearest
+--      parent title, not the full path. folder_type 'P' marks an Ultra document (a page):
+--      a resource/x-bb-folder whose one child is the document's body.
 with recursive scope as ({SCOPE}),
 tree as (
   select s.course_id, cc.pk1, cc.parent_pk1, cc.title, cc.cnthndlr_handle, cc.available_ind,
-         cc.web_url, cc.title::text as path, 0 as depth
+         cc.web_url, cc.folder_type, cc.title::text as path, 0 as depth
   from scope s join course_contents cc on cc.crsmain_pk1 = s.crs_pk
   where cc.parent_pk1 is null
   union all
   select t.course_id, c.pk1, c.parent_pk1, c.title, c.cnthndlr_handle, c.available_ind,
-         c.web_url, t.path || ' / ' || c.title, t.depth + 1
+         c.web_url, c.folder_type, t.path || ' / ' || c.title, t.depth + 1
   from tree t join course_contents c on c.parent_pk1 = t.pk1)
 select t.course_id, t.pk1 as content_pk, t.cnthndlr_handle, t.title, t.available_ind, t.depth, t.path,
-  p.title as parent_title, t.web_url, t.parent_pk1 as parent_pk
+  p.title as parent_title, t.web_url, t.parent_pk1 as parent_pk, t.folder_type
 from tree t
 left join course_contents p on p.pk1 = t.parent_pk1
 order by t.course_id, t.path;

@@ -287,6 +287,10 @@ def test_folders_added_by_conversion_should_be_fixed():
     assert got["Undeployed tests in a hidden folder"]["ultra"] == 2
     assert got["Items wrapped in a folder by conversion"]["status"] == EXPECTED_FIX
     assert got["Grade columns"]["status"] == EXPECTED_FIX and got["Grade columns"]["note"].startswith("2 column(s)")
+    page = dict(post, S3b=[dict(r, folder_type="P") if r["content_pk"] == 12 else r for r in post["S3b"]])
+    p = _pair(base, page)               # the same folder as an Ultra document (folder_type P): one item
+    check_added_folders(p)
+    assert "Items wrapped in a folder by conversion" not in {c["check"] for c in p.checks}
     post["S3b"] = post["S3b"][:3]       # no undeployed-tests folder: extra columns are plain Expected
     p = _pair(base, post)
     check_added_folders(p)
@@ -555,7 +559,7 @@ def test_hidden_items_and_wrapped_items():
             "S3c": [{"course_id": "C1", "cnthndlr_handle": "resource/x-bb-document", "items": 4}]}
     got = {f["id"]: f for f in rules.evaluate(doc, data, "C1", {"S3b", "S3c"}, {})[0]}
     assert got["hidden_items"]["severity"] == 0 and "Staff note" in got["hidden_items"]["says"]
-    assert got["documents_wrapped"]["severity"] == 3 and "scriptable" not in got["documents_wrapped"]["action"]
+    assert "documents_wrapped" not in got     # documents become Ultra documents, not wrappers
 
 
 def test_hidden_column_rules_split_by_item():

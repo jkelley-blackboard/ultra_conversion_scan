@@ -366,17 +366,9 @@ rules:
     says: "{value} item(s) have display dates."
     action: Check the dates still make sense in Ultra.
 
-  - id: documents_wrapped
-    title: Items that conversion puts in a folder of their own
-    source: S3c
-    # Seen in conversion testing: every Original item (document) came out as a folder of the same
-    # name holding the document, in every course checked (23 of 23).
-    where: {cnthndlr_handle: resource/x-bb-document}
-    measure: sum(items)
-    severity: 3
-    known: true
-    says: "{value} item(s). Conversion puts each one in a folder of its own name, so learners open the folder, then the item. Nothing is lost."
-    action: Unwrap them after the conversion by moving each item up and removing its folder.
+  # Removed 2026-12-01: documents_wrapped ("Items that conversion puts in a folder of their own").
+  # Each Original document becomes an Ultra document, which the database and REST store as a
+  # folder (folder_type 'P') holding its body. Learners see one item, so there's nothing to unwrap.
 
   - id: descriptions_lose_formatting
     title: Folder descriptions that lose their formatting

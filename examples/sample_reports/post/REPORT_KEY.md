@@ -131,7 +131,7 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | Content | Content types carried over | S3c | `course_contents` counts per `cnthndlr_handle` |
 | Content | Folders moved up by conversion | S3d, S3b | Each too-deep folder found again in the copy by `course_contents.title`, with its depth and the items directly in it (`parent_pk1`) |
 | Content | Undeployed tests in a hidden folder | S3b | A hidden top-level folder (`available_ind` = `N`) in the copy that the Original doesn't have, holding tests |
-| Content | Items wrapped in a folder by conversion | S3b | Folders in the copy holding one item of the same `course_contents.title` |
+| Content | Items wrapped in a folder by conversion | S3b | Folders in the copy holding one item of the same `course_contents.title`, other than Ultra documents (`course_contents.folder_type` `P`) |
 | Content | Empty folders not carried over | S3b | Folders and content areas with no children (`course_contents.parent_pk1`) in the Original that aren't in the copy |
 | Content | Hidden items still hidden, Hidden items now visible to learners, Visible items now hidden, Items not found by title in Ultra | S3b | `course_contents.available_ind`, items matched by `title` and `cnthndlr_handle` |
 | Grades | Grade columns | S4 | `gradebook_main` counts |

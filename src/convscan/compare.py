@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 SAME, DIFFERENT, EXPECTED, ACTION, NOT_CHECKED = "same", "different", "expected", "action", "not checked"
 # Expected, should fix: conversion always does this and learners lose nothing, so it doesn't block
 # release, but it should be put right after the course opens (tier 2 in the pre-conversion report,
-# or tier 3 for wrapped items).
+# or tier 3 for real wrapper folders).
 EXPECTED_FIX = "expected fix"
 STATUSES = (SAME, EXPECTED, EXPECTED_FIX, DIFFERENT, ACTION, NOT_CHECKED)
 IMPROVEMENT = "Learners lose nothing, so this doesn't block release: fix it after the course opens."
@@ -453,12 +453,13 @@ def _find_undeployed(p: Pair) -> list[dict]:
 
 
 def _wrappers(tree) -> list[str]:
-    """Folders holding exactly one item of the same title: what conversion makes of a blank page or a
-    folder description ('Note' becomes folder 'Note' around document 'Note')."""
+    """Folders holding exactly one item of the same title, which learners open before the item.
+    An Ultra document (folder_type 'P') is stored the same way, as a folder holding its body, but
+    learners see one item, so it isn't a wrapper (checked in the Ultra outline, 2026-12-01)."""
     kids = _children(tree) or {}
     out = []
     for f in tree:
-        if f.get("cnthndlr_handle") not in _CONTAINERS:
+        if f.get("cnthndlr_handle") not in _CONTAINERS or f.get("folder_type") == "P":
             continue
         inside = kids.get(f.get("content_pk"), [])
         if (len(inside) == 1 and inside[0].get("cnthndlr_handle") not in _CONTAINERS
@@ -469,7 +470,7 @@ def _wrappers(tree) -> list[str]:
 
 def check_added_folders(p: Pair):
     """Folders conversion adds that a tidy course removes (S3b): the hidden folder of undeployed tests,
-    and single-item folders wrapped around a document."""
+    and single-item folders wrapped around an item (not Ultra documents, see _wrappers)."""
     if not p.both("S3b"):
         return
     tests = undeployed_tests_folder(p)

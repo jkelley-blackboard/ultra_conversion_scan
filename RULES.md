@@ -71,7 +71,6 @@ conversion to prove.
 | Grade columns not attached to any item | They were entered by hand or left over, and add clutter | Optional tidy-up after the conversion | Not yet |
 | A custom course language pack (a pack made or edited on the site, set on the course rather than the site default) | Conversion drops custom language packs, so the Ultra copy uses the site's default. Blackboard's own packs are kept | Nothing to fix in the copy: let the course team know it shows the site's default language pack | Yes |
 | Items with display dates | The dates may no longer make sense in the new course | Check the dates in Ultra | Not yet |
-| Items (documents) | Conversion puts each one in a folder of its own name (seen in every course checked), so learners open the folder, then the item. Nothing is lost | Unwrap them after the conversion by moving each item up and removing its folder | Yes |
 | Folder descriptions with formatting, on a site that keeps descriptions as plain text | The formatting (bold, italics, lists, tables, headings, styles) is lost; the words are kept | Check the descriptions still read well as plain text | Not yet |
 | Folder descriptions, on a site that turns them into documents | Each description becomes a document inside its folder, so each folder gains an item | Remove the documents learners don't need, or turn off the setting first | Not yet |
 
@@ -114,7 +113,7 @@ the results line up with the tiers above:
 | Hand-off result | Meaning | Tier it lines up with |
 |---|---|---|
 | Needs action | A known loss that the scripted repairs fix (groups, answer values), or something to settle before release | Tier 1, and tier 2 items with a scripted repair |
-| Expected, should fix | Conversion always does this and learners lose nothing, so it doesn't hold up release, but it should be put right after the course opens | Tier 2, or tier 3 for wrapped items |
+| Expected, should fix | Conversion always does this and learners lose nothing, so it doesn't hold up release, but it should be put right after the course opens | Tier 2, or tier 3 for wrapper folders |
 
 These are the checks that give **Expected, should fix**:
 
@@ -123,7 +122,9 @@ These are the checks that give **Expected, should fix**:
 | Folders moved up by conversion | Every folder nested too deep was found in the copy, with its items | Folders nested deeper than Ultra allows |
 | Undeployed tests in a hidden folder | The hidden folder conversion adds for undeployed tests | Undeployed tests, on a site that doesn't turn them into question banks |
 | Grade columns | More columns in the copy, some of them belonging to those undeployed tests | The same rule |
-| Items wrapped in a folder by conversion | Items now inside a folder of their own name (for example `Note` inside folder `Note`): every Original item, plus description documents left alone in a folder whose other contents moved up | Items (documents), and folder descriptions on a site that turns them into documents (both tier 3) |
+| Items wrapped in a folder by conversion | Items now inside an ordinary folder of their own name, which learners open before the item | None (tier 3) |
+
+**Ultra documents aren't wrappers.** Each Original document becomes an Ultra document, which the database and the REST API store as a folder (`course_contents.folder_type` `P`, REST `isBbPage` true) holding the document's body under the same title. In the Ultra outline it's one item that opens straight to its text, so neither the pre-conversion report nor the hand-off check counts it. (Until 0.8.1, a pre-conversion rule "Items that conversion puts in a folder of their own" counted every document, and the hand-off check counted every Ultra document.)
 
 Grade columns hidden in the Original get two hand-off checks. "Hidden columns now visible" (marked visible in the copy) gives **Needs action**. "Hidden columns that learners see with their item" gives **Expected**: the copy still marks the column hidden, but it's attached to an item learners can open, and Ultra shows it with the item. The pre-conversion rule "Hidden grade columns that learners will see" lists those in advance.
 

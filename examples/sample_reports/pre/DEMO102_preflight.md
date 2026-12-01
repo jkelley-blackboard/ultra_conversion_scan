@@ -2,13 +2,13 @@
 
 **Prepared for:** Sample University | **Scan:** 2026-11-30 08:00 (UTC-05:00) | **Batch:** sample_pre
 
-> Generated from the LMS reporting database by convscan 0.8.0. Figures are as of the scan. Severity: 1 blocks learners, 2 needs fixing, 3 improves the experience, 0 to check by hand. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+> Generated from the LMS reporting database by convscan 0.8.1. Figures are as of the scan. Severity: 1 blocks learners, 2 needs fixing, 3 improves the experience, 0 to check by hand. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
 
 ## In short
 
 **No blocking items found by the scan.**
 - **Decisions needed:** 1 (listed at the end).
-- **Findings by severity:** Blocks learners 0, Needs fixing 0, Improves the experience 1, To check 1.
+- **Findings by severity:** Blocks learners 0, Needs fixing 0, Improves the experience 0, To check 1.
 
 ## The course
 
@@ -33,7 +33,6 @@
 
 | Risk | Severity | Known? | What the scan found | Action |
 |---|---|---|---|---|
-| **Items that conversion puts in a folder of their own** | Improves the experience | Yes | 2 item(s). Conversion puts each one in a folder of its own name, so learners open the folder, then the item. Nothing is lost. | Unwrap them after the conversion by moving each item up and removing its folder. |
 | **Work waiting to be graded** | To check | Yes | 1 submission(s) are waiting for a grader: none listed. They carry over and can be graded in Ultra. | Agree who grades them, and whether before the freeze or in Ultra. |
 
 ## Decisions needed

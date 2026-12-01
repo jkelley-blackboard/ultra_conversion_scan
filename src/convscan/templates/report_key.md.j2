@@ -144,7 +144,6 @@ Each finding in a report's "What to watch" is one rule applied to one query's ro
 | Folder descriptions that lose their formatting | S3e | Formatting tags in `course_contents.main_data`, with descriptions not becoming documents |
 | Folder descriptions that become documents | S3e | Any folder description, with descriptions becoming documents |
 | Items hidden from learners | S3b | `course_contents.available_ind` = `N` |
-| Items that conversion puts in a folder of their own | S3c | Items with `cnthndlr_handle` `resource/x-bb-document` |
 | Course links, Tool links | S3c | `cnthndlr_handle` `resource/x-bb-courselink`, `resource/x-bb-toollink` |
 | Content that conversion removes | S3c | `cnthndlr_handle` for wikis, blogs, achievements, module pages, syllabi and self and peer assessments |
 | Blogs, group journals and wikis | S11b | `blogs` rows (`journal_ind` = `Y` for a journal) and `wiki` rows for the course and its groups, with `blog_entry` counts. Individual (course) journals survive conversion and are left out (`survives`) |
@@ -187,7 +186,7 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | Content | Content types carried over | S3c | `course_contents` counts per `cnthndlr_handle` |
 | Content | Folders moved up by conversion | S3d, S3b | Each too-deep folder found again in the copy by `course_contents.title`, with its depth and the items directly in it (`parent_pk1`) |
 | Content | Undeployed tests in a hidden folder | S3b | A hidden top-level folder (`available_ind` = `N`) in the copy that the Original doesn't have, holding tests |
-| Content | Items wrapped in a folder by conversion | S3b | Folders in the copy holding one item of the same `course_contents.title` |
+| Content | Items wrapped in a folder by conversion | S3b | Folders in the copy holding one item of the same `course_contents.title`, other than Ultra documents (`course_contents.folder_type` `P`) |
 | Content | Empty folders not carried over | S3b | Folders and content areas with no children (`course_contents.parent_pk1`) in the Original that aren't in the copy |
 | Content | Hidden items still hidden, Hidden items now visible to learners, Visible items now hidden, Items not found by title in Ultra | S3b | `course_contents.available_ind`, items matched by `title` and `cnthndlr_handle` |
 | Grades | Grade columns | S4 | `gradebook_main` counts |

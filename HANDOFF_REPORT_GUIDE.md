@@ -82,7 +82,7 @@ groups or columns involved.
 | Hidden items now visible to learners | An item hidden in the Original shows in the copy | Hide it again, unless it should now be visible |
 | Hidden columns now visible | A grade column hidden in the Original shows to learners in the copy | Hide it again, or decide that learners may see it |
 | Hidden columns that learners see with their item | In Ultra a grade column shows whenever its item does, so these scores become visible | Nothing to fix without hiding the item. Decide whether learners seeing these scores is acceptable |
-| Items wrapped in a folder by conversion | Each item now sits inside a folder of its own name, so learners open the folder, then the item | After the course opens: move the item out and delete the empty folder |
+| Items wrapped in a folder by conversion | Each item now sits inside an ordinary folder of its own name, so learners open the folder, then the item. Ultra documents aren't counted: they're stored as a folder holding their body, but learners see one item | After the course opens: move the item out and delete the empty folder |
 | Folders moved up by conversion | A folder nested deeper than the site allows was moved up into its learning module | After the course opens: restructure if it matters. The report's "Folders moved up" section lists where each landed |
 | Undeployed tests in a hidden folder | Tests never deployed in the Original sit in a hidden folder at the top of the course, each with a grade column | Leave the folder hidden, or delete it. Deleting it removes those grade columns too |
 | Blogs, group journals and wikis | Conversion removes blogs, group journals and wikis. Only individual journals survive | Nothing can bring them back. If learners need what was in them, rebuild it another way (for example as a discussion) |
@@ -155,7 +155,7 @@ values and a note naming the items involved.
 | Content | Folders moved up by conversion | Folders nested too deep, found again in the copy | Expected, should fix: restructure after the course opens if it matters |
 | Content | Empty folders not carried over | Empty folders | Expected: nothing to fix |
 | Content | Undeployed tests in a hidden folder | Tests never deployed in the Original | Expected, should fix: keep the folder hidden or delete it |
-| Content | Items wrapped in a folder by conversion | Items now inside a folder of their own name | Expected, should fix: move the item out after the course opens |
+| Content | Items wrapped in a folder by conversion | Items now inside an ordinary folder of their own name (not Ultra documents) | Expected, should fix: move the item out after the course opens |
 | Content | Hidden items still hidden, Hidden items now visible to learners, Visible items now hidden | Each item's availability | Needs action when hidden items became visible (hide them again); Different when visible items became hidden (show them, if learners need them) |
 | Content | Items not found by title in Ultra | Items with no match by title in the copy | Different: check whether each was renamed or lost |
 | Content | Blogs, group journals and wikis | Blogs, group journals and wikis, which conversion removes | Expected when empty; Needs action when they had entries; Different for a wiki (check its pages in the Original) |
@@ -181,6 +181,6 @@ values and a note naming the items involved.
 | Copy | The Ultra course made from the Original. Its ID is the Original's with a prefix or suffix |
 | In progress | A student who can still open the course and resume |
 | Release condition | A rule that controls when learners see an item (for example, after a score on a test) |
-| Wrapped item | An item that conversion put inside a folder of its own name |
+| Wrapped item | An item that conversion put inside an ordinary folder of its own name. An Ultra document, stored as a folder holding its body, isn't one |
 | ID map | The list of old and new course and grade column IDs, for systems outside the LMS |
 | Conversion log | The record the conversion writes for each copy: every item and what happened to it |
