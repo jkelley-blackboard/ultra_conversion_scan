@@ -633,3 +633,72 @@ def test_nesting_setting_row_means_four_levels():
     assert shown([other]) == "3 (default)"
     assert shown([other, {"registry_key": key, "registry_value": "3"}]) == "4 (additional level on)"
     assert "case when count(*) > 0 then 4 else 3 end as max_level" in kit.TEMPLATE.read_text(encoding="utf-8")
+
+
+def test_nesting_what_if_not_shown_at_four_levels():
+    doc = {"rules": [{"id": "r", "title": "t", "source": "S3d", "severity": 2, "says": "Base.",
+                      "extra": {"config": "nesting_what_if", "says": "What if.", "where": {"max_level__lt": 4}}}]}
+    three, _ = rules.evaluate(doc, {"S3d": [{"course_id": "C1", "max_level": 3}]}, "C1", {"S3d"}, {})
+    four, _ = rules.evaluate(doc, {"S3d": [{"course_id": "C1", "max_level": 4}]}, "C1", {"S3d"}, {})
+    assert three[0]["says"] == "Base. What if." and four[0]["says"] == "Base."
+
+
+def test_expected_settings_flag_differences():
+    from convscan.report import site_settings
+    data = {"S14": [{"registry_key": "release_number", "registry_value": "4001.4"},
+                    {"registry_key": "ultraui.converting.undeployed.tests.to.question.banks", "registry_value": "true"}]}
+    s = {x["key"]: x for x in site_settings(data, {"course.structure.max_level_of_nesting": "4",
+                                                   "ultraui.converting.undeployed.tests.to.question.banks": "Yes"})}
+    assert not s["course.structure.max_level_of_nesting"]["ok"]          # no row: still 3
+    assert s["ultraui.converting.undeployed.tests.to.question.banks"]["ok"]
+    assert s["release_number"]["agreed"] is None and s["release_number"]["ok"]
+    import pytest
+    with pytest.raises(SystemExit):
+        site_settings(data, {"no.such.key": "Yes"})
+
+
+def test_remediation_item_changes_by_id():
+    from convscan.remediation import item_changes
+    r = lambda pk, parent, title, pos, a="Y", path=None: {
+        "content_pk": pk, "parent_pk": parent, "title": title, "position": pos, "available_ind": a,
+        "cnthndlr_handle": "resource/x-bb-document", "path": path or f"ROOT / F{parent} / {title}"}
+    before = [r(1, 0, "Folder", 0, path="ROOT / Folder"), r(2, 1, "A", 0), r(3, 1, "B", 1), r(4, 1, "Note", 2),
+              r(5, 0, "Other", 1, path="ROOT / Other")]
+    after = [r(1, 0, "Folder", 0, path="ROOT / Folder"), r(3, 1, "B", 0), r(2, 1, "A", 1),
+             r(5, 0, "Other", 1, path="ROOT / Other"), r(6, 5, "Textbook", 0, a="N")]
+    after[1]["parent_pk"] = 1
+    moved = r(2, 5, "A2", 0, a="N", path="ROOT / Other / A2")   # moved, renamed and hidden at once
+    ch = {(c["change"], c["content_pk"]): c for c in item_changes("X", before, after[:2] + [moved] + after[3:])}
+    assert ("deleted", 4) in ch and ("added", 6) in ch
+    assert ch[("moved", 2)]["before"] == "F1" and ch[("moved", 2)]["after"] == "Other"
+    assert ch[("renamed", 2)]["after"] == "A2" and ("hidden", 2) in ch
+    # Order within a folder: B now before A.
+    ch2 = {(c["change"], c["content_pk"]): c for c in item_changes("X", before, after)}
+    assert ch2[("reordered", 1)]["before"] == "A; B" and ch2[("reordered", 1)]["after"] == "B; A"
+
+
+def test_remediation_records_and_transitions():
+    from convscan.remediation import FIXED, NO_CHANGE, STILL_OPEN, CHANGED, records_unchanged, transitions
+    b = [{"users_pk1": 1, "col_pk": 9, "attempts": 2}, {"users_pk1": 2, "col_pk": 9, "attempts": 1}]
+    a = [{"users_pk1": 1, "col_pk": 9, "attempts": 2}, {"users_pk1": 2, "col_pk": 9, "attempts": 0}]
+    res = records_unchanged(b, a, ("users_pk1", "col_pk"), ("attempts",))
+    assert (res["same"], res["changed"], res["gone"]) == (1, 1, 0)
+    c = lambda check, status, ultra=1: {"area": "A", "check": check, "status": status, "ultra": ultra}
+    t = {x["check"]: x["transition"] for x in transitions(
+        [c("fix", "action"), c("open", "different"), c("same", "same"), c("worse", "same")],
+        [c("fix", "same"), c("open", "different"), c("same", "same"), c("worse", "different", 2)])}
+    assert t == {"fix": FIXED, "open": STILL_OPEN, "same": NO_CHANGE, "worse": CHANGED}
+
+
+def test_remediation_ids_kept():
+    from convscan.remediation import ids_kept
+    idmap = [{"kind": "grade column", "new_pk1": 9, "new_course_contents_pk1": 5},
+             {"kind": "grade column", "new_pk1": 8, "new_course_contents_pk1": ""},
+             {"kind": "grade column", "new_pk1": 7, "new_course_contents_pk1": 4},
+             {"kind": "course", "new_pk1": 1}]
+    prev = {"S3b": [{"course_id": "N", "content_pk": 5}, {"course_id": "N", "content_pk": 4}]}
+    now = {"S4": [{"course_id": "N", "col_pk": 9}, {"course_id": "N", "col_pk": 7}],
+           "S3b": [{"course_id": "N", "content_pk": 5}]}
+    assert [r["after_remediation"] for r in ids_kept(idmap, prev, now, "N")] == ["kept", "column gone", "item gone", ""]
+    # An item the copy as converted didn't have (not read, or never there) isn't "gone".
+    assert ids_kept(idmap[2:3], {"S3b": []}, now, "N")[0]["after_remediation"] == "kept"

@@ -229,3 +229,37 @@ def write_runs(folder) -> tuple[pathlib.Path, pathlib.Path]:
     _write(post, _side(copy=True), {**common, "mode": "post", "name": "sample_post",
                                     "finished": "2026-12-01T10:00:00-05:00", "baseline": str(pre.resolve())})
     return pre, post
+
+
+def remediated() -> dict[str, list[dict]]:
+    """The copy after an invented Remediation: one item renamed (its grade column isn't), one hidden, one
+    deleted, one added. Learner records untouched."""
+    d = _side(copy=True)
+    s3b = []
+    for r in d["S3b"]:
+        r = dict(r)
+        if r["course_id"] == "DEMO101-7777":
+            if r["title"] == "Instructor Notes":
+                continue
+            if r["title"] == "Welcome":
+                r.update(title="Start Here", path="Course Content / Start Here")
+            if r["title"] == "Advanced Readings":
+                r["available_ind"] = "N"
+            if r["title"] == "Module 1 Interactive":
+                r.update(title="Module 1 Lesson", path="Course Content / Module 1 Lesson")
+        s3b.append(r)
+    s3b.append({"course_id": "DEMO101-7777", "content_pk": 999, "cnthndlr_handle": "resource/x-bb-document",
+                "title": "Textbook", "available_ind": "N", "depth": 1, "path": "Course Content / Textbook",
+                "parent_title": "Course Content", "web_url": ""})
+    d["S3b"] = s3b
+    return d
+
+
+def write_remediated(folder, post: pathlib.Path) -> pathlib.Path:
+    """A third run: the copies after Remediation, compared with the post run (post --after)."""
+    folder = pathlib.Path(folder)
+    out = folder / "sample_post_rem"
+    prev = json.loads((post / "run.json").read_text(encoding="utf-8"))
+    _write(out, remediated(), {k: v for k, v in prev.items() if k not in ("queries", "convscan")} |
+           {"name": "sample_post_rem", "finished": "2026-12-01T14:00:00-05:00", "after": str(post.resolve())})
+    return out

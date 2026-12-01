@@ -7,6 +7,9 @@
 **Prepared for:** {{ cfg.prepared_for }} | **Post-scan:** {{ run.finished | stamp }} | **Baseline:** {{ base_run.finished | stamp }} | **Batch:** {{ run.name }}
 
 > Generated from the LMS reporting database by convscan {{ version }}, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+{% if rem %}
+> **After Remediation.** This scan also compares the copy now with the copy as converted (post run {{ prev_run.name }}, {{ prev_run.finished | stamp }}), matching items and grade columns by ID, so a renamed or moved item is one item, not one lost and one added. See "Remediation" below.
+{% endif %}
 {% if run.replica_lag is defined %}
 > Reporting database at the time of the scan: {{ run.replica_lag.note }}.{% if run.replica_lag.lag_s is none %} Check that the copy looks complete before relying on any losses below.{% elif run.replica_lag.lag_s > cfg.max_replica_lag_s %} The scan ran anyway, so losses below may be changes not yet copied to it: scan again before acting on them.{% endif %}
 
@@ -24,6 +27,9 @@
 | Conversion log (Content Collection) | `{{ c.conversion_log }}`, with counts by category in `{{ c.conversion_log_summary }}`. An administrator opens either at `/bbcswebdav` plus the path |
 {% endif %}
 | Checks | {{ statuses["same"] }} same, {{ statuses["expected"] }} expected changes, {{ statuses["expected fix"] }} expected but should fix, {{ statuses["different"] }} different, {{ statuses["action"] }} need action, {{ statuses["not checked"] }} not checked |
+{% if rem %}
+| Remediation | {{ rem.item_changes | length }} item change(s), {{ rem.column_changes | length }} grade column change(s); checks: {{ rem.moves["fixed by remediation"] }} fixed, {{ rem.moves["still open"] }} still open, {{ rem.moves["changed by remediation"] }} changed; IDs: {{ rem.ids["kept"] }} kept{% if rem.ids_lost %}, **{{ rem.ids_lost | length }} gone**{% endif %}{% set lr = (rem.grades.changed + rem.grades.gone if rem.grades else 0) + (rem.scorm.changed + rem.scorm.gone if rem.scorm else 0) %}{% if lr %}; **{{ lr }} learner record(s) changed or gone**{% endif %} |
+{% endif %}
 | Status | {% if actions %}**{{ actions | length }} item(s) need action before release**{% elif different %}**Review {{ different | length }} difference(s) before release**{% else %}**Ready to verify and release**{% endif %}{% if improvements %}; {{ improvements | length }} item(s) to fix after release, which don't hold it up{% endif %} |
 
 {% if actions %}
@@ -44,13 +50,81 @@ Conversion always makes these changes, and learners lose nothing through them: e
 {% endfor %}
 
 {% endif %}
+{% if rem %}
+## Remediation
+
+What changed between the copy as converted and the copy now. Learner records and IDs should come through Remediation unchanged; everything else is listed so it can be checked against the Remediation rules (and the tool's own log of what it did).
+
+### Learner records
+
+{% for label, r in (("Grade and attempt records (`gradebook_grade`, `attempt`)", rem.grades), ("SCORM records (`scormregistration`, `scormactivityrt`)", rem.scorm)) if r %}
+- {{ label }}: {{ r.records | n }} as converted, {{ r.same | n }} unchanged{{ ", **%d changed**" % r.changed if r.changed else "" }}{{ ", **%d gone**" % r.gone if r.gone else "" }}{{ ", %d new" % r.added if r.added else "" }}.{{ " Remediation shouldn't change these: find out why before release." if r.changed or r.gone else "" }}
+{% endfor %}
+{% if not rem.grades and not rem.scorm %}
+- Not compared: one of the two runs didn't read learner records.
+{% endif %}
+
+### IDs
+
+{{ rem.ids["kept"] }} grade column(s) kept their column ID and their item's ID.{% if rem.ids_lost %} **{{ rem.ids_lost | length }} no longer exist**, so an outside system that stored them must be updated:
+
+| `orig_pk1` | `new_pk1` as converted | `title` | `attached_item` | After Remediation |
+|---|---|---|---|---|
+{% for r in rem.ids_lost %}
+| {{ r.orig_pk1 }} | {{ r.new_pk1 }} | {{ r.title | replace("|", "/") }} | {{ r.attached_item | replace("|", "/") }} | {{ r.after_remediation }} |
+{% endfor %}
+{% else %} None was lost.{% endif %}
+
+
+### Checks before and after
+
+{% set moved_checks = checks | rejectattr("transition", "equalto", "no change") | list %}
+{% if moved_checks %}
+| Area | Check | As converted | Now | Change | Note |
+|---|---|---|---|---|---|
+{% for k in moved_checks %}
+| {{ k.area }} | {{ k.check }} | {{ result[k.before_status] if k.before_status else "" }}{% if k.before_ultra is not none %} ({{ k.before_ultra | n }}){% endif %} | {{ result[k.status] }} ({{ k.ultra | n }}) | {{ k.transition | capitalize }} | {{ k.note | replace("|", "/") }} |
+{% endfor %}
+
+A check marked "Changed by remediation" compares the Original with the copy by title, so an intended rename or move can show here: read it with the changes below.
+{% else %}
+Every check has the same result as in the copy as converted.
+{% endif %}
+
+### Changes
+
+{% if rem.counts %}
+{% for c in rem.counts %}{{ c.n }} {{ c.what }}(s) {{ c.change }}{{ "; " if not loop.last else "." }}{% endfor %}
+
+
+| What | Change | ID | Title | Before | After |
+|---|---|---|---|---|---|
+{% for r in (rem.item_changes + rem.column_changes)[:60] %}
+| {{ r.what }} | {{ r.change }} | {{ r.content_pk }} | {{ r.title | replace("|", "/") }} | {{ r.before | replace("|", "/") }} | {{ r.after | replace("|", "/") }} |
+{% endfor %}
+{% if (rem.item_changes + rem.column_changes) | length > 60 %}
+| | | | ({{ (rem.item_changes + rem.column_changes) | length - 60 }} more rows in remediation_changes.csv) | | |
+{% endif %}
+{% else %}
+No item or grade column changed.
+{% endif %}
+
+{% endif %}
 ## Checks
 
+{% if rem %}
+| Area | Check | Original | Ultra copy | Result | As converted | Note |
+|---|---|---|---|---|---|---|
+{% for k in checks %}
+| {{ k.area }} | {{ k.check }} | {{ k.original | n }} | {{ k.ultra | n }} | {{ result[k.status] }} | {{ result[k.before_status] if k.before_status else "new" }} | {{ k.note | replace("|", "/") }} |
+{% endfor %}
+{% else %}
 | Area | Check | Original | Ultra copy | Result | Note |
 |---|---|---|---|---|---|
 {% for k in checks %}
 | {{ k.area }} | {{ k.check }} | {{ k.original | n }} | {{ k.ultra | n }} | {{ result[k.status] }} | {{ k.note | replace("|", "/") }} |
 {% endfor %}
+{% endif %}
 
 {% set moved = checks | selectattr("check", "equalto", "Folders moved up by conversion") | list %}
 {% if moved and moved[0].details %}
@@ -89,6 +163,11 @@ Grade columns by match: {% for k, v in map_counts | dictsort %}{{ k }} {{ v }}{{
 {% if settings %}
 ## Site conversion settings at the post-scan
 
+{% if settings_off %}
+**Differs from what was agreed:** {% for s in settings_off %}{{ s.label }} is {{ s.value }}, agreed {{ s.agreed }}{{ "; " if not loop.last else "." }}{% endfor %}
+
+
+{% endif %}
 | Setting | This site |
 |---|---|
 {% for s in settings %}

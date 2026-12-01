@@ -205,6 +205,20 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | SCORM | SCORM records with the same resume state | S10 | Per learner, package and attempt: a fingerprint of `scormactivityrt.location`, `suspend_data`, `completion_status`, `success_status` and `score_raw`, or of `scormregistration.runtime_data` where the engine hasn't written those out |
 
 **Folders moved up by conversion** (the table of the same name): "Original location" is the chain of `course_contents.title` values up the `parent_pk1` links; "Level" counts from the top of Course Content.
+{% if prev_run %}
+
+## Remediation
+
+These reports also compare each copy with an earlier post-scan of it (the copy as converted), matched by ID rather than title.
+
+| Part | From | Matched on |
+|---|---|---|
+| Item changes | S3b on both scans | `course_contents.pk1`: deleted, added, moved (`parent_pk1`), renamed (`title`), hidden or shown (`available_ind`), reordered (`position` within a parent) |
+| Grade column changes | S4 on both scans | `gradebook_main.pk1`: deleted, added, renamed (`title`), visibility (`visible_ind`, `visible_in_book_ind`), attached item (`course_contents_pk1`); "title not following its item" when the item was renamed and the column title still has the old name |
+| Learner records | S7, S10 on both scans | S7 per `users_pk1` and `gradebook_main.pk1`; S10 per `users_pk1`, item and attempt. The same fields as the learner checks above |
+| IDs | the ID map as converted | Each grade column's `gradebook_main.pk1`, and its item's `course_contents.pk1`, still present (`after_remediation` in `idmap.csv`) |
+| Checks before and after | the hand-off checks of both scans | Area and check name |
+{% endif %}
 {% endif %}
 
 ## Code values

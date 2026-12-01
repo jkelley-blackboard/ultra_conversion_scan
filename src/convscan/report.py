@@ -8,7 +8,7 @@ import pathlib
 
 import jinja2
 
-from . import __version__, compare, rules
+from . import __version__, compare, remediation, rules
 from .compare import _one, _rows   # one course's rows, from the batch's rows indexed once by course
 
 
@@ -103,11 +103,23 @@ _SETTING_DEFAULTS = {
 }
 
 
-def site_settings(data: dict) -> list[dict]:
-    """S14 rows as labeled settings, for the reports. Empty if S14 wasn't run."""
+def _first_word(v) -> str:
+    return str(v or "").strip().split(" ")[0].lower()
+
+
+def site_settings(data: dict, expected: dict | None = None) -> list[dict]:
+    """S14 rows as labeled settings, for the reports. Empty if S14 wasn't run.
+
+    expected (config expected_settings): registry key -> the value agreed for the site, as the reports
+    show it ("4", "Yes", "No"; only the first word is compared). Each such setting gets 'agreed' and 'ok'."""
     have = {r["registry_key"]: r.get("registry_value") for r in data.get("S14", [])}
     if not have:
         return []
+    expected = expected or {}
+    unknown = set(expected) - set(_SETTINGS)
+    if unknown:
+        raise SystemExit(f"expected_settings: unknown setting(s) {', '.join(sorted(unknown))}; "
+                         f"use one of {', '.join(_SETTINGS)}")
     def show(v, key=None):
         if key == "course.structure.max_level_of_nesting" and v is not None:
             return "4 (additional level on)"      # the row's value isn't the level count (see S3d)
@@ -119,7 +131,14 @@ def site_settings(data: dict) -> list[dict]:
             except ValueError:
                 pass
         return {"true": "Yes", "false": "No", "none": "not set"}.get(str(v).lower(), v)
-    return [{"label": label, "value": show(have.get(k), k)} for k, label in _SETTINGS.items()]
+    out = []
+    for k, label in _SETTINGS.items():
+        s = {"key": k, "label": label, "value": show(have.get(k), k), "agreed": None, "ok": True}
+        if k in expected:
+            s["agreed"] = str(expected[k])
+            s["ok"] = _first_word(s["value"]) == _first_word(expected[k])
+        out.append(s)
+    return out
 
 
 def _env(templates: pathlib.Path) -> jinja2.Environment:
@@ -167,7 +186,8 @@ def render_pre(run_dir: pathlib.Path, run: dict, data: dict, cfg: dict,
     ran = _ran(run)
     common = {"run": run, "cfg": cfg, "version": __version__,
               "not_checked_by_sql": doc.get("not_checked_by_sql", []), "severity": rules.SEVERITY,
-              "settings": site_settings(data)}
+              "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": None}
+    common["settings_off"] = [s for s in common["settings"] if not s["ok"]]
     written, summary = [], []
     for cid in _course_ids(data):
         findings, not_checked = rules.evaluate(doc, data, cid, ran, cfg)
@@ -185,21 +205,43 @@ def render_pre(run_dir: pathlib.Path, run: dict, data: dict, cfg: dict,
 
 
 def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, base: dict,
-                cfg: dict, reports_dir: pathlib.Path | None = None) -> list[pathlib.Path]:
+                cfg: dict, reports_dir: pathlib.Path | None = None,
+                prev: tuple[dict, dict] | None = None) -> list[pathlib.Path]:
+    """Hand-off reports. With prev (an earlier post run of the same copies: the copy as converted), each
+    report also says what Remediation changed, matched by ID, and each check's result before and after."""
     env = _env(cfg["templates"])
     labels = rules.load_rules(cfg["rules"]).get("labels") or {}   # plain names for content types
     out = reports_dir or run_dir / "reports"
     out.mkdir(parents=True, exist_ok=True)
     ran_base, ran_post = _ran(base_run), _ran(run)
+    prev_run, prev_data = prev or (None, None)
     common = {"run": run, "base_run": base_run, "cfg": cfg, "version": __version__,
-              "settings": site_settings(data)}
-    written, summary, all_map, all_diffs = [], [], [], []
+              "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": prev_run}
+    common["settings_off"] = [s for s in common["settings"] if not s["ok"]]
+    written, summary, all_map, all_diffs, all_changes = [], [], [], [], []
     tracked = load_tracked(cfg.get("tracked_columns"))
     common["tracked_on"] = tracked is not None
     for o, n in run["pairs"]:
         checks, diffs = compare.compare_course(o, n, base, data, ran_base, ran_post, labels=labels,
                                                students_copied=run.get("students_copied", True))
-        idmap = compare.id_map(o, n, base, data)
+        rem = None
+        if prev_run is not None:
+            # The ID map comes from the copy as converted and is checked against the copy now: Remediation
+            # renames and moves items, which the title-based column match (M2) can't follow.
+            before, _ = compare.compare_course(o, n, base, prev_data, ran_base, _ran(prev_run), labels=labels,
+                                               students_copied=prev_run.get("students_copied", True))
+            checks = remediation.transitions(before, checks)
+            rem = remediation.compare_remediation(o, n, prev_data, data, _ran(prev_run), ran_post)
+            idmap = remediation.ids_kept(compare.id_map(o, n, base, prev_data), prev_data, data, n)
+            rem["ids"] = {k: sum(1 for r in idmap if r["after_remediation"] == k)
+                          for k in ("kept", "column gone", "item gone")}
+            rem["ids_lost"] = [r for r in idmap if r["after_remediation"] in ("column gone", "item gone")]
+            rem["moves"] = {t: sum(1 for c in checks if c["transition"] == t)
+                            for t in (remediation.FIXED, remediation.STILL_OPEN, remediation.CHANGED,
+                                      remediation.NEW, remediation.NO_CHANGE)}
+            all_changes += rem["item_changes"] + rem["column_changes"]
+        else:
+            idmap = compare.id_map(o, n, base, data)
         tracked_counts = apply_tracked(idmap, tracked, o, n)
         all_map += idmap
         all_diffs += diffs
@@ -219,11 +261,16 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
         path = out / f"{_safe(o)}_handoff.md"
         path.write_text(env.get_template("handoff.md.j2").render(
             c=facts, checks=checks, statuses=statuses, idmap=shown, map_counts=map_counts,
-            tracked_counts=tracked_counts, **common),
+            tracked_counts=tracked_counts, rem=rem, **common),
             encoding="utf-8")
         written.append(path)
-        summary.append({"c": facts, "statuses": statuses, "report": path.name, "tracked": tracked_counts})
-    _write_csv(out / "idmap.csv", all_map, list(compare.ID_MAP_COLUMNS))
+        summary.append({"c": facts, "statuses": statuses, "report": path.name, "tracked": tracked_counts,
+                        "rem": rem})
+    _write_csv(out / "idmap.csv", all_map,
+               list(compare.ID_MAP_COLUMNS) + (["after_remediation"] if prev_run is not None else []))
+    if prev_run is not None:
+        _write_csv(out / "remediation_changes.csv", all_changes, list(remediation.CHANGE_COLUMNS))
+        written.append(out / "remediation_changes.csv")
     _write_csv(run_dir / "data" / "diff_learner_records.csv", all_diffs,
                ["course_id", "users_pk1", "orig_col_pk", "new_col_pk", "field", "original", "copy"])
     path = out / "batch_summary.md"

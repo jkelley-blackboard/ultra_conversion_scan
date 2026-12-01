@@ -194,3 +194,51 @@ def test_no_em_dashes_in_reports(tmp_path):
     pre, post = _render(tmp_path)
     for f in list(pre.glob("*.md")) + list(post.glob("*.md")):
         assert "—" not in f.read_text(encoding="utf-8"), f.name
+
+
+def test_reports_flag_settings_that_differ_from_agreed(tmp_path):
+    pre_dir, _ = sample_data.write_runs(tmp_path)
+    cfg = config.load(None)
+    cfg["expected_settings"] = {"course.structure.max_level_of_nesting": "4",
+                                "ultraui.converting.undeployed.tests.to.question.banks": "Yes"}
+    pre_run, pre = load_run(pre_dir)
+    report.render_pre(pre_dir, pre_run, pre, cfg)
+    text = (pre_dir / "reports" / "DEMO101_preflight.md").read_text(encoding="utf-8")
+    assert "**Site settings differ from what was agreed:** Levels of nested content" in text
+    assert "is 3 (default), agreed 4." in text and "| 4 **(differs)** |" in text
+    assert "| Undeployed tests become question banks | Yes | Yes |" in text
+    assert "Site settings differ" in (pre_dir / "reports" / "batch_summary.md").read_text(encoding="utf-8")
+
+
+def _render_after(tmp_path):
+    pre_dir, post_dir = sample_data.write_runs(tmp_path)
+    rem_dir = sample_data.write_remediated(tmp_path, post_dir)
+    cfg = config.load(None)
+    pre_run, pre = load_run(pre_dir)
+    rem_run, rem = load_run(rem_dir)
+    report.render_post(rem_dir, rem_run, rem, pre_run, pre, cfg, prev=load_run(post_dir))
+    return rem_dir / "reports"
+
+
+def test_after_remediation_matches_by_id(tmp_path):
+    """post --after: a renamed item is one item renamed, not one lost and one added; learner records and
+    IDs come through; the changes are listed and the checks show their result as converted."""
+    out = _render_after(tmp_path)
+    text = (out / "DEMO101_handoff.md").read_text(encoding="utf-8")
+    assert "**After Remediation.**" in text and "post run sample_post" in text
+    assert "| item | renamed | 90001 | Start Here | Welcome | Start Here |" in text
+    assert "| item | deleted |" in text and "Instructor Notes" in text
+    assert "| item | added | 999 | Textbook |" in text
+    assert "| item | hidden |" in text and "Advanced Readings" in text
+    assert "| grade column | title not following its item |" in text            # item renamed, column not
+    assert "unchanged" in text and "**" not in text.split("### Learner records")[1].split("### IDs")[0]
+    assert "None was lost." in text
+    assert "| Area | Check | Original | Ultra copy | Result | As converted | Note |" in text
+    rows = list(csv.DictReader(open(out / "remediation_changes.csv", encoding="utf-8")))
+    assert {r["change"] for r in rows} >= {"renamed", "deleted", "added", "hidden"}
+    ids = list(csv.DictReader(open(out / "idmap.csv", encoding="utf-8")))
+    assert {r["after_remediation"] for r in ids if r["kind"] == "grade column" and r["new_pk1"]} == {"kept"}
+    summary = (out / "batch_summary.md").read_text(encoding="utf-8")
+    assert "## After Remediation" in summary and "remediation_changes.csv" in summary
+    for f in out.glob("*.md"):
+        assert "—" not in f.read_text(encoding="utf-8"), f.name

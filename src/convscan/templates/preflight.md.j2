@@ -16,6 +16,9 @@
 {% else %}
 **No blocking items found by the scan.**
 {% endif %}
+{% if settings_off %}
+- **Site settings differ from what was agreed:** {% for s in settings_off %}{{ s.label }} is {{ s.value }}, agreed {{ s.agreed }}{{ "; " if not loop.last else "." }}{% endfor %} Settle this before converting: these decide how every course converts.
+{% endif %}
 {% if decisions %}
 - **Decisions needed:** {{ decisions | length }} (listed at the end).
 {% endif %}
@@ -65,11 +68,19 @@ The scan found nothing in this course that the rule table flags.
 
 These site-wide settings decide how the course converts. Agree them before the first batch: the additional nesting level can't be undone.
 
+{% if settings | selectattr("agreed") | list %}
+| Setting | This site | Agreed |
+|---|---|---|
+{% for s in settings %}
+| {{ s.label }} | {{ s.value }} | {% if s.agreed %}{{ s.agreed }}{% if not s.ok %} **(differs)**{% endif %}{% endif %} |
+{% endfor %}
+{% else %}
 | Setting | This site |
 |---|---|
 {% for s in settings %}
 | {{ s.label }} | {{ s.value }} |
 {% endfor %}
+{% endif %}
 
 {% endif %}
 ## Not checked by this scan

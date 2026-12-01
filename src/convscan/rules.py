@@ -141,9 +141,10 @@ def evaluate(doc: dict, data: dict[str, list[dict]], course_id: str, ran: set[st
         sev = rule["severity"]
         says, action, decision = (rule.get("says", "").format_map(fmt).strip(),
                                   rule.get("action", "").format_map(fmt).strip(), rule.get("decision", False))
-        # extra: more text (and optionally a decision) shown only while a config setting is on.
+        # extra: more text (and optionally a decision) shown only while a config setting is on, and
+        # (with where) only when the course's first row matches.
         extra = rule.get("extra")
-        if extra and (cfg or {}).get(extra["config"], True):
+        if extra and (cfg or {}).get(extra["config"], True) and (not rows or matches(rows[0], extra.get("where"))):
             says = (says + " " + extra.get("says", "").format_map(fmt).strip()).strip()
             action = (action + " " + extra.get("action", "").format_map(fmt).strip()).strip()
             decision = decision or extra.get("decision", False)

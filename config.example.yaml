@@ -29,6 +29,10 @@ max_replica_lag_s: 300                  # post won't run while the reporting dat
                                         # trails production by more than this; --ignore-lag overrides
 nesting_what_if: true                   # the preflight says what the additional nesting level would
                                         # change; false once the site's setting has been decided
+expected_settings: null                 # the site conversion settings agreed with the institution,
+                                        #   by registry key; the reports flag any that differ. E.g.
+                                        #   course.structure.max_level_of_nesting: "4"
+                                        #   ultraui.converting.undeployed.tests.to.question.banks: "Yes"
 tracked_columns: null                   # CSV of the Original grade columns an outside system tracks
                                         #   (header orig_pk1; optional orig_course_id, title). The
                                         #   hand-off ID map then shows only those; null = every column

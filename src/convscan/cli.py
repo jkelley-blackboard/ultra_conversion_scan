@@ -80,6 +80,19 @@ def cmd_pre(a, cfg):
 
 def cmd_post(a, cfg):
     scope = _scope(a, cfg)
+    after_dir = None
+    if a.after:
+        # After Remediation: compare with an earlier post run of the same copies (the copy as converted).
+        after_dir = paths.resolve(a.after, cfg)[0]
+        if not (after_dir / "run.json").exists():
+            raise SystemExit(f"no post-scan run at {after_dir} (give the earlier post run's --out name, or its folder)")
+        after_run = json.loads((after_dir / "run.json").read_text(encoding="utf-8"))
+        if after_run.get("mode") != "post":
+            raise SystemExit(f"{after_dir} is not a post-scan run")
+        if not a.baseline:
+            a.baseline = after_run["baseline"]
+    if not a.baseline:
+        raise SystemExit("give --baseline (the pre-scan), or --after (an earlier post run, whose baseline is used)")
     base_dir = paths.resolve(a.baseline, cfg)[0]
     if not (base_dir / "run.json").exists():
         raise SystemExit(f"no pre-scan run at {base_dir} (give the pre-scan's --out name, or its folder)")
@@ -112,6 +125,7 @@ def cmd_post(a, cfg):
     run_kit(runner, stmts, out, {"mode": "post", "name": out.name, "scope": scope.describe(),
                                  "prefix": scope.prefix, "suffix": scope.suffix, "pairs": pairs,
                                  "baseline": str(base_dir.resolve()),
+                                 **({"after": str(after_dir.resolve())} if after_dir else {}),
                                  "students_copied": not a.no_students,
                                  "learners": learners, "replica_lag": lag, "reports_dir": str(reports_dir)})
     runner.close()
@@ -126,7 +140,8 @@ def _render(run_dir: pathlib.Path, cfg):
         written = report.render_pre(run_dir, run, data, cfg, reports_dir)
     else:
         base_run, base = load_run(pathlib.Path(run["baseline"]))
-        written = report.render_post(run_dir, run, data, base_run, base, cfg, reports_dir)
+        prev = load_run(pathlib.Path(run["after"])) if run.get("after") else None
+        written = report.render_post(run_dir, run, data, base_run, base, cfg, reports_dir, prev=prev)
     (reports_dir / "run.json").write_text((run_dir / "run.json").read_text(encoding="utf-8"), encoding="utf-8")
     print(f"wrote {len(written) + 1} file(s) in {reports_dir}")
 
@@ -262,7 +277,9 @@ def main(argv=None):
     sp.set_defaults(fn=cmd_pre)
     sp = sub.add_parser("post", help="post-scan the copies, compare with a baseline, write hand-off reports")
     scoped(sp)
-    sp.add_argument("--baseline", required=True, help="the pre-scan's run name, or its folder")
+    sp.add_argument("--baseline", help="the pre-scan's run name, or its folder (optional with --after)")
+    sp.add_argument("--after", help="an earlier post run of the same copies, before Remediation: the report then "
+                                    "also compares the copy now with the copy as converted, by item and column ID")
     sp.add_argument("--out", required=True,
                     help="run name (data under data_dir, reports under reports_dir), or a folder path")
     sp.add_argument("--ignore-lag", action="store_true",

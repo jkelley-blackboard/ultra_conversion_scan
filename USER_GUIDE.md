@@ -193,7 +193,7 @@ before the batch    at the freeze                        after the copy         
 | 2. Scan the Originals | Before the batch, and again at the freeze | `convscan pre --manifest batch01.csv --out batch01_pre` |
 | 3. Copy, and watch it | At the freeze | `convscan tasks --manifest batch01.csv --wait` |
 | 4. Scan the copies | When the copies are done | `convscan post --manifest batch01.csv --baseline batch01_pre --out batch01_post` |
-| 5. Repair, then scan again | After fixing what the hand-off report lists | `convscan post --manifest batch01.csv --baseline batch01_pre --out batch01_post2` |
+| 5. Repair, then scan again | After fixing what the hand-off report lists | `convscan post --manifest batch01.csv --after batch01_post --out batch01_post2` |
 
 `--out` names the run; `--baseline` names the pre-scan to compare against.
 
@@ -262,8 +262,33 @@ yet.
 ### 5. Repair, then scan again
 
 Some losses are known and have known fixes, such as restoring groups or re-entering partial-credit
-answer values. The hand-off report marks them **Needs action**. Fix them, then run `post` again under a
-new name, against the same baseline. The repaired items should now read **Same**.
+answer values. The hand-off report marks them **Needs action**. Remediation may also reorganize the
+copy: rename items, move them, hide them, delete some and add others. To see what the fixes changed,
+scan the copies again with `--after`, naming the first post-scan:
+
+```
+convscan post --manifest batch01.csv --after batch01_post --out batch01_post2
+```
+
+`--after` uses the first post-scan's baseline, so `--baseline` isn't needed. The hand-off report then
+compares the copy now with the Original as before, and also with the copy as converted. That second
+comparison matches items and grade columns by ID, not by title: moving or renaming an item keeps its ID,
+so a renamed item reads as renamed, not as one item lost and another added. It adds a **Remediation**
+section:
+
+- **Learner records:** grades, attempts and SCORM records should be exactly as they were. Any that
+  changed or went are listed, to explain before release.
+- **IDs:** every grade column ID and its item's ID should still exist. Any that went must be updated in
+  outside systems that stored them.
+- **Checks before and after:** each check's result as converted and now: fixed by Remediation, still
+  open, or changed. A check that matches by title can show an intended rename or move as changed: read
+  it with the list of changes.
+- **Changes:** every item and grade column deleted, added, moved, renamed, hidden, shown or reordered,
+  and any grade column whose title didn't follow its item's new title. The batch's full list is in
+  `remediation_changes.csv`, to check against the Remediation rules or the tool's own log.
+
+The repaired items should now read **Same** against the Original. Run `--after` again, against the same
+first post-scan, after each round of fixes.
 
 Release a course to learners when its report has no "Needs action" rows left, its "Different" rows are
 explained, and the institution has checked what the report asks them to check.
@@ -466,6 +491,7 @@ learner data).
 | `convscan pre --manifest <csv> --out <name>` | Scans the Originals; writes pre-conversion reports and saves the baseline |
 | `convscan tasks --manifest <csv> [--wait]` | Shows each course's copy task; `--wait` polls until all finish and the replica catches up |
 | `convscan post --manifest <csv> --baseline <name> --out <name>` | Scans the copies, compares with the baseline, writes hand-off reports and the ID map |
+| `convscan post --manifest <csv> --after <post run> --out <name>` | After Remediation: also compares the copies with an earlier post-scan, by ID, and writes `remediation_changes.csv` |
 | `convscan render <name>` | Rebuilds a run's reports from its saved data, with no database. Use it after the rules or templates change |
 | `convscan sql --manifest <csv> [--scope copy]` | Prints the queries for a set of courses, to run through another tool |
 | `convscan --version` | Shows the version |
@@ -482,6 +508,7 @@ works in place of a run name; data and reports then stay together in that folder
 | `--no-learner` | Skips the queries that return a row per learner. Quicker, but the hand-off can't check learner records, and says so |
 | `--all-learners` | `pre` and `sql` only: reads every enabled student's records one by one, not only students in progress. `post` follows its baseline |
 | `--ignore-lag` | `post` only: runs even while the replica is behind |
+| `--after <post run>` | `post` only: the copies have been remediated since that post-scan. Adds the Remediation section, matched by ID, and uses that run's baseline unless `--baseline` is given |
 | `--no-students` | `post` and `render`: the copies were made without user activity. Student counts, learner records (grades and attempts, work in progress, SCORM resume state) and unavailable or disabled students' records that stay in the Original show as Expected instead of Different, as long as the copy has none; the non-student members kept are counted. On `render` it marks an existing post-scan run |
 | `--no-reread` | `post` only: doesn't read the Originals again, and compares with the baseline alone. Quicker, but a change to an Original after the pre-scan (a new enrollment, a learner's work) shows as Different rather than Expected |
 | `--suffix <text>` | Overrides the new-ID suffix for this run. `--suffix ""` (with no prefix) compares each course with itself, a quick way to try the tool on any site |
@@ -506,7 +533,8 @@ read from the config file's folder.
 | `statement_timeout_s` | 900 | How long one query may run before the database stops it |
 | `learner_queries` | true | false skips the per-learner queries, like `--no-learner` |
 | `max_replica_lag_s` | 300 | `post` won't run while the replica trails production by more than this |
-| `nesting_what_if` | true | The nesting finding says how many folders would still move with the additional nesting level, and marks it a decision. Set false once the site's setting has been decided. Takes effect on `render` too |
+| `nesting_what_if` | true | The nesting finding says how many folders would still move with the additional nesting level, and marks it a decision. Set false once the site's setting has been decided. Never shown on a site that already has the additional level. Takes effect on `render` too |
+| `expected_settings` | none | The site conversion settings agreed with the institution, by registry key, for example `course.structure.max_level_of_nesting: "4"` or `ultraui.converting.undeployed.tests.to.question.banks: "Yes"` (only the first word is compared). Every report flags a setting the site has that differs. Takes effect on `render` too |
 | `tracked_columns` | none | A CSV of the Original grade columns an outside system tracks (header `orig_pk1`; optional `orig_course_id`, `title`). The hand-off ID map then shows only those. See "The ID map" |
 
 ### Environment variables

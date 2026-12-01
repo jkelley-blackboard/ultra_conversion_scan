@@ -25,6 +25,8 @@ DEFAULTS = {
                                 # than this (--ignore-lag overrides)
     "nesting_what_if": True,    # the preflight says what the additional nesting level would change
                                 # (false once the site's setting has been decided)
+    "expected_settings": None,  # registry key -> the value agreed for the site ("4", "Yes", "No"); the
+                                # reports flag any site setting (S14) that differs
     "rules": None,
     "templates": None,
     "tracked_columns": None,    # CSV of Original grade column IDs an outside system tracks (header
