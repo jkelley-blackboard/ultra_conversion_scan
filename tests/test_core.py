@@ -635,6 +635,12 @@ def test_nesting_setting_row_means_four_levels():
     assert "case when count(*) > 0 then 4 else 3 end as max_level" in kit.TEMPLATE.read_text(encoding="utf-8")
 
 
+def test_block_draws_count_deployed_tests_only():
+    # An undeployed test is never taken; conversion can drop one made only of random blocks.
+    sql = dict(kit.statements(kit.load_template(), "select 1", "-7777"))["S5e"]
+    assert "join (select distinct ca.qti_asi_data_pk1 from course_assessment ca) dep" in sql
+
+
 def test_nesting_what_if_not_shown_at_four_levels():
     doc = {"rules": [{"id": "r", "title": "t", "source": "S3d", "severity": 2, "says": "Base.",
                       "extra": {"config": "nesting_what_if", "says": "What if.", "where": {"max_level__lt": 4}}}]}

@@ -141,7 +141,7 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | Release conditions | Gated items still gated | S9 | Items with an `avl_rule`, matched by `course_contents.title` |
 | Release conditions | Conditions carried over exactly | S9 | Each `avl_crit`: `crit_type`, `negate_ind`, `min_score`, `max_score`, `start_date`, `end_date`, the gate column's `gradebook_main.title`, the reviewed item, the groups and the named learners |
 | Tests | Questions with partial-credit answer values | S5c | Questions with answer weights between 0% and 100% (`qti_asi_data.data`) |
-| Tests | Questions drawn through random blocks and question sets, Pools and question banks | S5e | `qti_block_mapping` rows; `qti_asi_data.bbmd_assessmenttype` 4 |
+| Tests | Questions drawn through random blocks and question sets, Pools and question banks | S5e | `qti_block_mapping` rows in deployed tests (with a `course_assessment` row); `qti_asi_data.bbmd_assessmenttype` 4 |
 | Tests | Questions in tests | S5d | Questions per `qti_asi_data.bbmd_questiontype` |
 | Tests | Test exceptions | S12b | `user_test_option` rows |
 | Learner records | Attempts in progress, Submissions waiting for grading | S7 | `attempt.status` counts per grade row |

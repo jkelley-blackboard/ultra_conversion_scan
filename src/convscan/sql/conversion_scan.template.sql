@@ -580,7 +580,11 @@ order by t.course_id, t.test_title, q.bbmd_questiontype;
 -- S5e. Question sources per course: tests, pools and question banks, and how many questions tests
 --      draw through random blocks and question sets. With the site setting that turns undeployed
 --      tests into question banks (S14), those tests lose their random blocks and question sets, so
---      the post-scan checks the draws are all still there.
+--      the post-scan checks the draws are all still there. block_draws counts draws in deployed
+--      tests only (with a course_assessment row, as Ultra tests have too): an undeployed test is
+--      never taken, and conversion can drop one made only of random blocks, with no effect on
+--      learners (seen in production 2026-12-01: 998 draws in 5 untitled tests, 0 in the copy,
+--      every pool kept). S5f covers tests that draw from an undeployed test.
 with scope as ({SCOPE}),
 a as (
   select s.course_id, x.pk1 as asmt_pk, x.bbmd_assessmenttype as atype
@@ -590,6 +594,8 @@ draws as (
   select a.course_id, count(*) as n
   from a
   join qti_asi_data sec on sec.parent_pk1 = a.asmt_pk
+  -- deployed tests only
+  join (select distinct ca.qti_asi_data_pk1 from course_assessment ca) dep on dep.qti_asi_data_pk1 = a.asmt_pk
   join qti_asi_data blk on blk.parent_pk1 = sec.pk1
   join qti_block_mapping m on m.question_block_pk1 = blk.pk1
   group by a.course_id)
