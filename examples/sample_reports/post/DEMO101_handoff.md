@@ -25,7 +25,7 @@
 
 ## Expected, should fix: not blockers
 
-These don't hold up release: every item is still there and still reachable, and learners' grades and attempts are checked separately. Most are changes conversion always makes; a SCORM learner record that is missing or differs is listed here too, because a learner still enrolled keeps their grades and attempts and restarts the package instead of resuming it. They should still be put right after the course opens, so the Ultra course reads the way the Original did. The pre-conversion report lists the predictable ones under "Needs fixing" or "Improves the experience".
+Conversion always makes these changes, and they don't hold up release: every item is still there and still reachable, and learners' grades and attempts are checked separately. They should still be put right after the course opens, so the Ultra course reads the way the Original did. The pre-conversion report lists the predictable ones under "Needs fixing" or "Improves the experience".
 
 - **Folders moved up by conversion:** This site allows 3 levels of nested content. Conversion moves each folder nested too deep up to sit directly in its learning module, with the items directly in it: see "Folders moved up by conversion" below for where each one is now. Learners lose nothing, so this doesn't block release: fix it after the course opens.
 

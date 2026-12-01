@@ -218,7 +218,7 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
     common = {"run": run, "base_run": base_run, "cfg": cfg, "version": __version__,
               "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": prev_run}
     common["settings_off"] = [s for s in common["settings"] if not s["ok"]]
-    written, summary, all_map, all_diffs, all_changes = [], [], [], [], []
+    written, summary, all_map, all_diffs, all_changes, all_scorm_log = [], [], [], [], [], []
     tracked = load_tracked(cfg.get("tracked_columns"))
     common["tracked_on"] = tracked is not None
     for o, n in run["pairs"]:
@@ -232,6 +232,10 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
                                                students_copied=prev_run.get("students_copied", True))
             checks = remediation.transitions(before, checks)
             rem = remediation.compare_remediation(o, n, prev_data, data, _ran(prev_run), ran_post)
+            lost = remediation.scorm_lost_check(rem["scorm"])
+            if lost:
+                checks.append(lost)
+            all_scorm_log += remediation.scorm_log(n, rem["scorm"])
             idmap = remediation.ids_kept(compare.id_map(o, n, base, prev_data), prev_data, data, n)
             rem["ids"] = {k: sum(1 for r in idmap if r["after_remediation"] == k)
                           for k in ("kept", "column gone", "item gone")}
@@ -271,6 +275,8 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
     if prev_run is not None:
         _write_csv(out / "remediation_changes.csv", all_changes, list(remediation.CHANGE_COLUMNS))
         written.append(out / "remediation_changes.csv")
+        _write_csv(run_dir / "data" / "remediation_scorm_log.csv", all_scorm_log,
+                   list(remediation.SCORM_LOG_COLUMNS))
     _write_csv(run_dir / "data" / "diff_learner_records.csv", all_diffs,
                ["course_id", "users_pk1", "orig_col_pk", "new_col_pk", "field", "original", "copy"])
     path = out / "batch_summary.md"

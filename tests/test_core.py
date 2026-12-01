@@ -753,3 +753,21 @@ def test_remediation_ids_kept():
     assert [r["after_remediation"] for r in ids_kept(idmap, prev, now, "N")] == ["kept", "column gone", "item gone", ""]
     # An item the copy as converted didn't have (not read, or never there) isn't "gone".
     assert ids_kept(idmap[2:3], {"S3b": []}, now, "N")[0]["after_remediation"] == "kept"
+
+
+def test_scorm_records_lost_in_remediation_are_flagged_and_logged():
+    # Lost in conversion: Expected. Lost during Remediation: Different, to investigate; logged, no fix.
+    from convscan import remediation
+    key, fields = ("users_pk1", "content_pk", "attempt_no"), remediation.S10_FIELDS
+    rec = lambda u, md5: {"users_pk1": u, "content_pk": 5, "scorm_title": "Chapter 1", "attempt_no": 1,
+                          "completed_dt_utc": "", "suspended": "", "runtime_md5": md5, "blob_md5": ""}
+    scorm = remediation.records_unchanged([rec(1, "a"), rec(2, "b"), rec(3, "c")], [rec(1, "a"), rec(2, "x")],
+                                          key, fields)
+    check = remediation.scorm_lost_check(scorm)
+    assert check["status"] == remediation.DIFFERENT and "1 gone and 1 changed" in check["note"]
+    assert "no fix" in check["note"] and "remediation_scorm_log.csv" in check["note"]
+    log = remediation.scorm_log("N", scorm)
+    assert sorted((r["users_pk1"], r["change"]) for r in log) == [(2, "changed"), (3, "gone")]
+    assert set(log[0]) == set(remediation.SCORM_LOG_COLUMNS)
+    kept = remediation.records_unchanged([rec(1, "a")], [rec(1, "a")], key, fields)
+    assert remediation.scorm_lost_check(kept)["status"] == remediation.SAME and not remediation.scorm_log("N", kept)

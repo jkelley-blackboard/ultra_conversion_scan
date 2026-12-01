@@ -153,17 +153,46 @@ def records_unchanged(before: list[dict], after: list[dict], key: tuple, fields:
     b, a = {k(r): r for r in before}, {k(r): r for r in after}
     same = changed = 0
     gone = [x for x in b if x not in a]
-    examples = []
+    examples, log = [], [{"row": b[x], "change": "gone", "fields": ""} for x in gone]
     for x in b.keys() & a.keys():
         diff = [f for f in fields if f in b[x] and f in a[x] and b[x].get(f) != a[x].get(f)]
         if diff:
             changed += 1
+            log.append({"row": b[x], "change": "changed", "fields": " ".join(diff)})
             if len(examples) < 10:
                 examples.append({"key": dict(zip(key, x)), "fields": diff})
         else:
             same += 1
     return {"records": len(b), "same": same, "changed": changed, "gone": len(gone),
-            "added": len([x for x in a if x not in b]), "examples": examples}
+            "added": len([x for x in a if x not in b]), "examples": examples, "log": log}
+
+
+# SCORM learner records lost or changed during Remediation: learner-level, so written to the run's data
+# folder (data/remediation_scorm_log.csv), never to the reports folder.
+SCORM_LOG_COLUMNS = ("course_id", "users_pk1", "content_pk", "scorm_title", "attempt_no", "change", "fields")
+
+
+def scorm_log(n: str, scorm: dict | None) -> list[dict]:
+    return [{"course_id": n, **{k: e["row"].get(k) for k in ("users_pk1", "content_pk", "scorm_title", "attempt_no")},
+             "change": e["change"], "fields": e["fields"]} for e in (scorm or {}).get("log", [])]
+
+
+def scorm_lost_check(scorm: dict | None) -> dict | None:
+    """The hand-off check for SCORM learner records lost or changed during Remediation. Unlike losses in
+    conversion, which are expected, these aren't: Remediation shouldn't touch learners' SCORM progress.
+    There is no fix; they are logged and investigated against the Remediation tool's own log."""
+    if not scorm:
+        return None
+    lost = scorm["gone"] + scorm["changed"]
+    note = ("None lost or changed." if not lost else
+            f"{scorm['gone']} gone and {scorm['changed']} changed during Remediation, of {scorm['records']} in "
+            "the copy as converted. Not expected: investigate against the Remediation log (an item deleted with "
+            "its SCORM package is the usual cause). There is no fix: each is logged in "
+            "data/remediation_scorm_log.csv. The learners keep their grades and attempts.")
+    return {"area": "SCORM", "check": "SCORM learner records kept through Remediation",
+            "original": scorm["records"], "ultra": scorm["records"] - lost,
+            "status": DIFFERENT if lost else SAME, "note": note, "details": [],
+            "before_status": None, "before_ultra": None, "transition": CHANGED if lost else NO_CHANGE}
 
 
 def transitions(before: list[dict], after: list[dict]) -> list[dict]:

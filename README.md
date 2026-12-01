@@ -383,9 +383,11 @@ Bump the version in the commit that makes the change, rebuild the sample reports
 ### 0.10.0 (2026-12-01)
 
 Enrollments, grades and attempts, and SCORM learner records are reported apart and never added
-together. Missing or different grades and attempts need action (they are progress and can gate
-completion); missing or different SCORM learner records are reported under "Expected, should fix".
-`post --after` counts students enrolled before and after, and says when the copy was made again.
+together. Missing grades and attempts (or fewer in a total) need action, since they are progress and
+can gate completion; ones that differ with none missing are Different. SCORM learner records that conversion didn't carry are Expected and logged (no fix); any
+lost or changed during Remediation are Different, to investigate, and logged in
+`data/remediation_scorm_log.csv`. `post --after` counts students enrolled before and after, and says when
+the copy was made again.
 
 ### 0.8.0 (2026-11-22)
 

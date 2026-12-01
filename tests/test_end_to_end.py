@@ -92,9 +92,9 @@ def test_inactive_totals_that_differ_are_reported():
     base = {"S1": [{"course_id": "A"}], "S2b": [row("A", 3, 1)]}
     post = {"S1": [{"course_id": "A-7777"}], "S2b": [row("A-7777", 3, 0)], "S2b_now": [row("A", 3, 1)]}
     checks, _ = compare.compare_course("A", "A-7777", base, post, {"S2b"}, {"S2b", "S2b_now"})
-    # Missing SCORM learner records are reported but don't hold up release; grades and attempts are separate.
+    # SCORM learner records conversion didn't carry are expected (logged, no fix); grades and attempts are separate.
     c = next(k for k in checks if k["check"] == "Unavailable students' SCORM learner records")
-    assert c["status"] == compare.EXPECTED_FIX and "SCORM learner records 1 to 0" in c["note"]
+    assert c["status"] == compare.EXPECTED and "SCORM learner records 1 to 0" in c["note"]
     g = next(k for k in checks if k["check"] == "Unavailable students' grades and attempts")
     assert g["status"] == compare.SAME
     # Access that changed after the pre-scan: the copy matches the Original now.

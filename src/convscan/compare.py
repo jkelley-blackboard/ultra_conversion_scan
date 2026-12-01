@@ -881,10 +881,14 @@ def check_work_in_progress(p: Pair):
         note = f"Original: {od}. Ultra: {nd}." if (ov or nv) else ""
         if ov == nv and od != nd:
             note += " (Assignments convert to Ultra assessments, so the split by type changes.)"
-        if ov != nv:
-            note += (" Work in progress and waiting for grading is learners' progress, and can gate completion:"
-                     " find out why before release.")
-        p.add("Grades and attempts", label, ov, nv, SAME if ov == nv else ACTION, note.strip())
+        # Fewer in the copy is lost progress (which can gate completion); more is a difference to check.
+        if nv < ov:
+            note += (" Fewer in Ultra: work in progress and waiting for grading is learners' progress, and can"
+                     " gate completion: find out why before release.")
+        elif nv > ov:
+            note += " More in Ultra: check which attempts were added."
+        p.add("Grades and attempts", label, ov, nv,
+              SAME if ov == nv else (ACTION if nv < ov else DIFFERENT), note.strip())
 
 
 def check_learner_records(p: Pair):
@@ -928,9 +932,13 @@ def check_learner_records(p: Pair):
     note = []
     if differing or missing:
         note.append(f"{differing} differ and {missing} missing, for {len(learners)} learner(s); "
-                    "details in data/diff_learner_records.csv. Grades and attempts are learners' progress and "
-                    "can gate completion: find out why before release, checking first that the learners are "
-                    "still enrolled in the copy.")
+                    "details in data/diff_learner_records.csv.")
+    if missing:
+        note.append("Missing grades and attempts are lost progress and can gate completion: find out why "
+                    "before release, checking first that the learners are still enrolled in the copy.")
+    elif differing:
+        note.append("None is missing: check the differences (an extra open attempt on a SCORM column is "
+                    "common after conversion).")
     if unmapped:
         note.append(f"{unmapped} sit in grade columns the ID map couldn't match one to one: "
                     "resolve those columns, then re-run.")
@@ -938,7 +946,7 @@ def check_learner_records(p: Pair):
         note.append(f"{since} changed after the pre-scan (learner activity) and match the Original now.")
     p.add("Grades and attempts", "Grade and attempt records matching", compared,
           compared - differing - missing - unmapped,
-          ACTION if (differing or missing) else (DIFFERENT if unmapped else SAME), " ".join(note))
+          ACTION if missing else (DIFFERENT if (differing or unmapped) else SAME), " ".join(note))
 
 
 def _left_in_original(p: Pair, label: str, area: str, check: str, what: str) -> bool:
@@ -997,19 +1005,21 @@ def check_scorm(p: Pair):
                             "field": f"SCORM {r['scorm_title']} attempt {r['attempt_no']} resume state",
                             "original": r.get("blob_locations") or a[1], "copy": other.get("blob_locations") or b[1]})
     bad = compared - same - unsaved
-    # A SCORM learner record that differs or is missing is reported but doesn't hold up release: the
-    # learner's progress and completion are in their grades and attempts (checked separately), and the
-    # learner restarts the package rather than resuming it.
-    status = EXPECTED_FIX if bad else (NOT_CHECKED if compared and same == 0 else SAME)
+    # Between the Original and the copy as converted, a SCORM learner record that differs or is missing is
+    # Expected: conversion doesn't carry every one, there is no fix, and each is logged in
+    # data/diff_learner_records.csv. The learner's progress and completion are in their grades and attempts
+    # (checked separately). Records lost later, during Remediation, are not expected (see report.py).
+    status = EXPECTED if bad else (NOT_CHECKED if compared and same == 0 else SAME)
     p.add("SCORM", "SCORM records with the same resume state", compared, same, status,
           ("No SCORM records in this course." if not compared else "")
           + (f"Bookmark, suspend data, status and score compared ({from_blob} from the engine's runtime "
              "record). " if same else "")
           + (f"{unsaved} could not be compared (no readable resume state on one side): check those in the "
              "learner view. " if unsaved else "")
-          + (f"{bad} differ or are missing. A missing SCORM learner record is not a missing enrollment: a "
-             "learner still enrolled restarts the package instead of resuming it, and keeps their grades "
-             "and attempts (checked under Grades and attempts). Report it; it doesn't hold up release."
+          + (f"{bad} differ or are missing, expected from conversion. There is no fix: each is logged in "
+             "data/diff_learner_records.csv. A missing SCORM learner record is not a missing enrollment: a "
+             "learner still enrolled keeps their grades and attempts (checked under Grades and attempts) "
+             "and restarts the package instead of resuming it."
              if bad else ""))
 
 
@@ -1052,7 +1062,10 @@ def check_inactive_records(p: Pair):
             else:
                 off = "; ".join(f"{name} {a[k]} to {b[k]}" for k, name in fields if a[k] != b[k])
                 fewer = b["learners"] < a["learners"]
-                p.add(area, label, show(a), show(b), ACTION if area == "Grades and attempts" else EXPECTED_FIX,
+                # Fewer grades or attempts in the copy is lost progress; more is a difference to check.
+                lost = any(b[k] < a[k] for k, _ in fields if k != "learners")
+                p.add(area, label, show(a), show(b),
+                      EXPECTED if area == "SCORM" else (ACTION if lost else DIFFERENT),
                       f"Totals differ: {off}. "
                       + ("Fewer of these students are enrolled in the copy, which accounts for records "
                          "that aren't there: check the enrollments under Members first. " if fewer else "")

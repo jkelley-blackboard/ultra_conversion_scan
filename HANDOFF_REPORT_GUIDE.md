@@ -169,10 +169,11 @@ values and a note naming the items involved.
 | Tests | Questions with partial-credit answer values | Partial credit on answers | Needs action: re-enter the answer values |
 | Tests | Questions in tests, Questions drawn through random blocks and question sets, Pools and question banks | Question counts and how they're drawn | Different: check the tests named still offer the same questions |
 | Tests | Test exceptions | Extra time or attempts given to learners or groups | Different: re-create the exceptions named |
-| Grades and attempts | Grade and attempt records matching, Attempts in progress, Submissions waiting for grading | Each learner in progress, grade column by grade column | Needs action: grades and attempts are progress and can gate completion, so find out why for the learners named, checking first that they're still enrolled. Expected when the copy was made without learners |
-| Grades and attempts | Unavailable students' grades and attempts, Disabled students' grades and attempts | Totals for students who can't resume | Needs action: ask for the Original to be scanned learner by learner |
-| SCORM | SCORM resume state, SCORM records with the same resume state | Each learner's place in each SCORM package (their learner records) | Expected, should fix: report the learners named. A missing learner record isn't a missing enrollment; a learner still enrolled keeps their grades and attempts and restarts the package |
-| SCORM | Unavailable students' SCORM learner records, Disabled students' SCORM learner records | Totals for students who can't resume | Expected, should fix: report it |
+| Grades and attempts | Grade and attempt records matching, Attempts in progress, Submissions waiting for grading | Each learner in progress, grade column by grade column | Needs action when any are missing or fewer: grades and attempts are progress and can gate completion, so find out why for the learners named, checking first that they're still enrolled. Different when they differ with none missing (an extra open attempt on a SCORM column is common): check them. Expected when the copy was made without learners |
+| Grades and attempts | Unavailable students' grades and attempts, Disabled students' grades and attempts | Totals for students who can't resume | Needs action when the copy has fewer; Different when it has more. Ask for the Original to be scanned learner by learner |
+| SCORM | SCORM resume state, SCORM records with the same resume state | Each learner's place in each SCORM package (their learner records) | Expected: conversion doesn't carry every one and there is no fix, so they are logged. A missing learner record isn't a missing enrollment; a learner still enrolled keeps their grades and attempts and restarts the package |
+| SCORM | Unavailable students' SCORM learner records, Disabled students' SCORM learner records | Totals for students who can't resume | Expected: logged, no fix |
+| SCORM | SCORM learner records kept through Remediation (`post --after` only) | Each learner record in the copy as converted, still there and unchanged | Different: not expected, so investigate against the Remediation log. There is no fix; they are logged |
 
 ## Terms
 
@@ -183,8 +184,8 @@ values and a note naming the items involved.
 | Copy | The Ultra course made from the Original. Its ID is the Original's with a prefix or suffix |
 | In progress | A student who can still open the course and resume |
 | Enrollment | A student's membership of the course (`course_users`), counted under Members |
-| Grades and attempts | A student's grade rows and attempts (`gradebook_grade`, `attempt`): their progress, which can gate completion. One missing or different needs action |
-| Learner record | One learner's SCORM progress in one package (`scormregistration` and its activity rows). Not an enrollment, and not a grade: a missing learner record is reported but doesn't hold up release |
+| Grades and attempts | A student's grade rows and attempts (`gradebook_grade`, `attempt`): their progress, which can gate completion. One missing needs action; one that differs is checked |
+| Learner record | One learner's SCORM progress in one package (`scormregistration` and its activity rows). Not an enrollment, and not a grade. Lost in conversion: expected and logged. Lost during Remediation: not expected, investigated and logged. Neither has a fix |
 | Release condition | A rule that controls when learners see an item (for example, after a score on a test) |
 | Wrapped item | An item that conversion put inside an ordinary folder of its own name. An Ultra document, stored as a folder holding its body, isn't one |
 | ID map | The list of old and new course and grade column IDs, for systems outside the LMS |

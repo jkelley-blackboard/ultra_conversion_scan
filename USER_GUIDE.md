@@ -279,10 +279,11 @@ section:
 - **Enrollments:** students enrolled as converted and now. A student no longer enrolled has no grades
   or SCORM records in the copy, so read this first.
 - **Grades and attempts:** should be exactly as they were. They are progress and can gate completion,
-  so any that changed or went must be explained before release.
+  so any that went need action before release, and any that changed must be explained.
 - **SCORM learner records:** a learner record is one learner's SCORM progress in one package, not an
-  enrollment. Any that changed or went are reported; for a learner still enrolled they don't hold up
-  release, because the learner keeps their grades and attempts and restarts the package.
+  enrollment. Differences from the Original made by conversion are expected. Any lost or changed during
+  Remediation are not: they show as Different, to investigate against the Remediation log. Neither kind
+  has a fix; both are logged (`data/diff_learner_records.csv`, `data/remediation_scorm_log.csv`).
 - **Copy made again:** if the copy was deleted and made again after the run given to `--after`, its
   course key differs and the report says so: nothing matches by ID, so post-scan it afresh instead.
 - **Release conditions:** each condition added or removed, item by item (matched by ID). Remediation
