@@ -635,6 +635,13 @@ def test_nesting_setting_row_means_four_levels():
     assert "case when count(*) > 0 then 4 else 3 end as max_level" in kit.TEMPLATE.read_text(encoding="utf-8")
 
 
+def test_scorm_registrations_matched_in_both_id_forms():
+    # The Original writes '_<content>_1-_<user>_1'; bulk copy and convert writes '_<content>_1-<user>' for most.
+    stmts = dict(kit.statements(kit.load_template(), "select 1", "-7777"))
+    assert "in ('_' || cu.users_pk1 || '_1', cu.users_pk1::text)" in stmts["S10"]
+    assert "in ('_' || m.users_pk1 || '_1', m.users_pk1::text)" in stmts["S2b"]
+
+
 def test_block_draws_count_deployed_tests_only():
     # An undeployed test is never taken; conversion can drop one made only of random blocks.
     sql = dict(kit.statements(kit.load_template(), "select 1", "-7777"))["S5e"]
