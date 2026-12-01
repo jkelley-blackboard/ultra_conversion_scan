@@ -680,8 +680,7 @@ def check_release_conditions(p: Pair):
     else:
         p.add("Release conditions", "Gated items still gated", len(o_items), len(o_items), SAME,
               "" if len(orows) == len(nrows) else
-              f"Conditions {len(orows)} in the Original, {len(nrows)} in Ultra: conversion repeats some on the "
-              "folders it adds.")
+              f"Conditions {len(orows)} in the Original, {len(nrows)} in Ultra: see \"Conditions added in Ultra\".")
 
     o_sigs = {_crit_sig(r): r for r in orows}
     n_sigs = {_crit_sig(r) for r in nrows}
@@ -721,6 +720,68 @@ def check_release_conditions(p: Pair):
     status = DIFFERENT if other else ACTION if group_only else EXPECTED
     p.add("Release conditions", "Conditions carried over exactly", len(o_sigs), len(o_sigs) - len(lost),
           status, " ".join(note))
+
+
+def _crit_key(r) -> tuple:
+    """One condition where it sits: item title, parent title, rule title and the condition itself. Courses
+    can hold several items with the same title (one per case study, say), so conditions are counted, not
+    collected as a set: a rule copied onto a second same-named item shows as one more."""
+    return (norm(r.get("parent_title")), norm(r.get("rule_title"))) + _crit_sig(r)
+
+
+def describe_condition(r) -> str:
+    """A condition in words, for the reports: rule, type, gate column, score range, dates, groups, learners."""
+    parts = [str(r.get("crit_type") or "")]
+    if r.get("gate_column_title"):
+        parts.append(f"on {plain(r.get('gate_column_title'))}")
+    if r.get("min_score") not in (None, "") or r.get("max_score") not in (None, ""):
+        parts.append(f"{r.get('min_score') if r.get('min_score') not in (None, '') else ''} to "
+                     f"{r.get('max_score') if r.get('max_score') not in (None, '') else ''}")
+    if r.get("start_date") or r.get("end_date"):
+        parts.append(f"{str(r.get('start_date') or '')[:16]} to {str(r.get('end_date') or '')[:16]}")
+    if r.get("groups_named"):
+        parts.append(f"groups {r.get('groups_named')}")
+    if r.get("users_named"):
+        parts.append("named learners")
+    return f"{plain(r.get('rule_title')) or 'rule'}: " + " ".join(parts)
+
+
+def check_conditions_added(p: Pair):
+    """Conditions in the copy that the Original doesn't have (S9). Rules on an item are alternatives, so an
+    extra rule opens the item to more learners; an extra condition inside a rule closes it to some."""
+    if not p.both("S9"):
+        return
+    orows, nrows = p.orig("S9"), p.copy("S9")
+    if not nrows or "rule_title" not in nrows[0] or (orows and "rule_title" not in orows[0]):
+        return
+    ok, nk = Counter(_crit_key(r) for r in orows), Counter(_crit_key(r) for r in nrows)
+    extra, missing = nk - ok, ok - nk
+    # A condition that only lost its groups (or, copied without students, its named learners) is reported
+    # by "Conditions carried over exactly"; pair it off here so it isn't counted again as added.
+    def bare(k):
+        return k[:2] + _sig_without(k[2:], groups=True, users=not p.students_copied)
+    pool = Counter(bare(k) for k in missing.elements())
+    for k in list(extra.elements()):
+        if pool[bare(k)] > 0:
+            pool[bare(k)] -= 1
+            extra[k] -= 1
+    extra = +extra
+    if not extra:
+        p.add("Release conditions", "Conditions added in Ultra", 0, 0, SAME,
+              "Every condition in the copy is in the Original, as many times.")
+        return
+    seen, where = Counter(), []
+    for r in nrows:
+        k = _crit_key(r)
+        if seen[k] < extra[k]:
+            seen[k] += 1
+            label = f"{plain(r.get('item_title'))} (in {plain(r.get('parent_title'))})"
+            if label not in where:
+                where.append(label)
+    p.add("Release conditions", "Conditions added in Ultra", 0, sum(extra.values()), DIFFERENT,
+          f"{sum(extra.values())} condition(s) the Original doesn't have, on: {_list(where)}. A rule added to an "
+          "item opens it to more learners; check who can now open each one. Where several items share a title, "
+          "a rule may have been copied from one to another.")
 
 
 def check_partial_credit(p: Pair):
@@ -1032,7 +1093,7 @@ def check_hidden_columns(p: Pair):
 
 CHECKS = (check_copy_task, check_language_pack, check_members, check_content_counts, check_content_types,
           check_nesting, check_added_folders, check_availability, check_blogs_journals_wikis,
-          check_grade_columns, check_groups, check_release_conditions, check_partial_credit,
+          check_grade_columns, check_groups, check_release_conditions, check_conditions_added, check_partial_credit,
           check_question_sources, check_question_types, check_test_exceptions, check_work_in_progress,
           check_learner_records, check_scorm, check_inactive_records, check_hidden_columns)
 

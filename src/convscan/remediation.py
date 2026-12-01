@@ -115,6 +115,32 @@ def column_changes(n: str, before: list[dict], after: list[dict], items: list[di
     return out
 
 
+def condition_changes(n: str, before: list[dict], after: list[dict]) -> list[dict]:
+    """Release conditions (S9) added or removed on each item, matched by the item's content ID. Each
+    condition is compared on its rule title and everything but the item's own title, so a renamed item
+    keeps its conditions. Counted, so the same rule added twice shows twice."""
+    from collections import Counter
+    from .compare import _crit_sig, describe_condition, norm
+
+    def key(r):
+        return (r.get("content_pk"), norm(r.get("rule_title"))) + _crit_sig(r)[1:]
+
+    b, a = Counter(key(r) for r in before), Counter(key(r) for r in after)
+    out = []
+    for change, extra, rows in (("removed", b - a, before), ("added", a - b, after)):
+        seen = Counter()
+        for r in rows:
+            k = key(r)
+            if seen[k] < extra[k]:
+                seen[k] += 1
+                text = describe_condition(r)
+                out.append({"course_id": n, "what": "release condition", "change": change,
+                            "content_pk": r.get("content_pk"), "title": plain(r.get("item_title")),
+                            "type": r.get("crit_type") or "",
+                            "before": text if change == "removed" else "", "after": text if change == "added" else ""})
+    return out
+
+
 def records_unchanged(before: list[dict], after: list[dict], key: tuple, fields: tuple) -> dict:
     """Learner records before and after Remediation, matched by key: how many are the same, changed or gone,
     with a few examples of each difference (IDs only)."""
@@ -171,14 +197,23 @@ def compare_remediation(o: str, n: str, prev: dict, now: dict, ran_prev: set, ra
     both = lambda label: label in ran_prev and label in ran_now
     items = item_changes(n, _rows(prev, "S3b", n), _rows(now, "S3b", n)) if both("S3b") else []
     cols = column_changes(n, _rows(prev, "S4", n), _rows(now, "S4", n), items) if both("S4") else []
+    conds = condition_changes(n, _rows(prev, "S9", n), _rows(now, "S9", n)) if both("S9") else []
     grades = (records_unchanged(_rows(prev, "S7", n), _rows(now, "S7", n), ("users_pk1", "col_pk"),
                                 S7_FIELDS + ("last_attempt_score",)) if both("S7") else None)
     scorm = (records_unchanged(_rows(prev, "S10", n), _rows(now, "S10", n), ("users_pk1", "content_pk", "attempt_no"),
                                S10_FIELDS) if both("S10") else None)
     counts = {}
-    for r in items + cols:
+    for r in items + cols + conds:
         counts[(r["what"], r["change"])] = counts.get((r["what"], r["change"]), 0) + 1
-    return {"item_changes": items, "column_changes": cols, "grades": grades, "scorm": scorm,
+    # Items whose conditions changed: an item deleted with its conditions isn't counted twice.
+    deleted = {r["content_pk"] for r in items if r["change"] == "deleted"}
+    added = {r["content_pk"] for r in items if r["change"] == "added"}
+    gated = sorted({(r["content_pk"], r["title"]) for r in conds
+                    if not (r["change"] == "removed" and r["content_pk"] in deleted)
+                    and not (r["change"] == "added" and r["content_pk"] in added)}, key=lambda x: str(x[1]))
+    return {"item_changes": items, "column_changes": cols, "condition_changes": conds,
+            "conditions_changed_on": [{"content_pk": k, "title": t} for k, t in gated],
+            "grades": grades, "scorm": scorm,
             "counts": [{"what": w, "change": c, "n": k} for (w, c), k in sorted(counts.items())]}
 
 

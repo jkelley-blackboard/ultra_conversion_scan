@@ -28,11 +28,11 @@
 
 Compared with the copies as converted (post run {{ prev_run.name }}), by item and grade column ID.
 
-| Original | Item changes | Column changes | Checks fixed | Still open | Changed | IDs gone | Learner records changed or gone |
-|---|---|---|---|---|---|---|---|
+| Original | Item changes | Column changes | Items with conditions changed | Checks fixed | Still open | Changed | IDs gone | Learner records changed or gone |
+|---|---|---|---|---|---|---|---|---|
 {% for x in courses %}
 {% set r = x.rem %}
-| {{ x.c.course_id }} | {{ r.item_changes | length }} | {{ r.column_changes | length }} | {{ r.moves["fixed by remediation"] }} | {{ r.moves["still open"] }} | {{ r.moves["changed by remediation"] }} | {{ r.ids_lost | length }} | {{ (r.grades.changed + r.grades.gone if r.grades else 0) + (r.scorm.changed + r.scorm.gone if r.scorm else 0) }} |
+| {{ x.c.course_id }} | {{ r.item_changes | length }} | {{ r.column_changes | length }} | {{ r.conditions_changed_on | length }} | {{ r.moves["fixed by remediation"] }} | {{ r.moves["still open"] }} | {{ r.moves["changed by remediation"] }} | {{ r.ids_lost | length }} | {{ (r.grades.changed + r.grades.gone if r.grades else 0) + (r.scorm.changed + r.scorm.gone if r.scorm else 0) }} |
 {% endfor %}
 
 Every change is listed in `remediation_changes.csv`.

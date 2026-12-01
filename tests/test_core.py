@@ -703,6 +703,39 @@ def test_remediation_records_and_transitions():
     assert t == {"fix": FIXED, "open": STILL_OPEN, "same": NO_CHANGE, "worse": CHANGED}
 
 
+def test_conditions_added_counted_per_item_title():
+    # Three folders share a title, one per case; a case's rule copied onto another folder is one more.
+    from convscan.compare import DIFFERENT, SAME, check_conditions_added
+    c = lambda cid, rule, lo, hi: {"course_id": cid, "item_title": "Part 1", "parent_title": "Materials",
+                                   "rule_title": rule, "crit_type": "GRADE_RANGE_PERCENT", "negate_ind": "N",
+                                   "min_score": lo, "max_score": hi, "gate_column_title": "Case Assignment"}
+    orig = [c("C1", "Case A", 39, 100), c("C1", "Case B", 1, 38)]
+    p = _pair({"S9": orig}, {"S9": [c("U-C1", "Case A", 39, 100), c("U-C1", "Case B", 1, 38)]})
+    check_conditions_added(p)
+    assert _status(p, "Conditions added in Ultra")["status"] == SAME
+    p = _pair({"S9": orig}, {"S9": [c("U-C1", "Case A", 39, 100), c("U-C1", "Case B", 1, 38),
+                                    c("U-C1", "Case B", 1, 38)]})
+    check_conditions_added(p)
+    k = _status(p, "Conditions added in Ultra")
+    assert k["status"] == DIFFERENT and k["ultra"] == 1 and "Part 1 (in Materials)" in k["note"]
+    # A condition that only lost its group is the group repair's job, not an added condition.
+    g = dict(c("C1", "Extra time", "", ""), crit_type="ACL", gate_column_title="", groups_named="Extra time")
+    p = _pair({"S9": [g]}, {"S9": [dict(g, course_id="U-C1", groups_named="")]})
+    check_conditions_added(p)
+    assert _status(p, "Conditions added in Ultra")["status"] == SAME
+
+
+def test_remediation_condition_changes_by_item_id():
+    from convscan.remediation import condition_changes
+    c = lambda pk, title, rule: {"content_pk": pk, "item_title": title, "rule_title": rule,
+                                 "crit_type": "GRADE_COMPLETED", "gate_column_title": "Part 1"}
+    before = [c(1, "Folder", "Case A"), c(2, "Folder", "Case B")]
+    after = [c(1, "Folder", "Case A"), c(1, "Folder", "Case B"), c(2, "Folder renamed", "Case B")]
+    ch = condition_changes("X", before, after)
+    assert [(r["change"], r["content_pk"]) for r in ch] == [("added", 1)]   # a rename keeps conditions
+    assert ch[0]["after"].startswith("Case B: GRADE_COMPLETED on Part 1")
+
+
 def test_remediation_ids_kept():
     from convscan.remediation import ids_kept
     idmap = [{"kind": "grade column", "new_pk1": 9, "new_course_contents_pk1": 5},

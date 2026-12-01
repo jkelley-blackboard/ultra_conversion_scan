@@ -239,7 +239,7 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
             rem["moves"] = {t: sum(1 for c in checks if c["transition"] == t)
                             for t in (remediation.FIXED, remediation.STILL_OPEN, remediation.CHANGED,
                                       remediation.NEW, remediation.NO_CHANGE)}
-            all_changes += rem["item_changes"] + rem["column_changes"]
+            all_changes += rem["item_changes"] + rem["column_changes"] + rem["condition_changes"]
         else:
             idmap = compare.id_map(o, n, base, data)
         tracked_counts = apply_tracked(idmap, tracked, o, n)

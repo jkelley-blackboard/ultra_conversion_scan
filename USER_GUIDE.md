@@ -278,6 +278,8 @@ section:
 
 - **Learner records:** grades, attempts and SCORM records should be exactly as they were. Any that
   changed or went are listed, to explain before release.
+- **Release conditions:** each condition added or removed, item by item (matched by ID). Remediation
+  shouldn't change conditions unless a rule sets them; an added rule opens an item to more learners.
 - **IDs:** every grade column ID and its item's ID should still exist. Any that went must be updated in
   outside systems that stored them.
 - **Checks before and after:** each check's result as converted and now: fixed by Remediation, still

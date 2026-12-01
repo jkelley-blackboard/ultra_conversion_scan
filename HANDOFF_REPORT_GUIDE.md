@@ -165,6 +165,7 @@ values and a note naming the items involved.
 | Groups | Groups, Groups in use | Groups and their members | Needs action: recreate the groups and members |
 | Release conditions | Gated items still gated | Items with a release condition | Different: re-create the missing conditions on the items named |
 | Release conditions | Conditions carried over exactly | Each condition's item, type, scores, dates, grade column, groups and named learners | Needs action when only groups were lost (put them back); Different when anything else changed |
+| Release conditions | Conditions added in Ultra | Conditions in the copy the Original doesn't have, counted per item title, parent folder, rule and condition, so a rule copied onto a second item with the same title counts | Different: check who can now open each item named. Rules on an item are alternatives, so an added rule opens it to more learners |
 | Tests | Questions with partial-credit answer values | Partial credit on answers | Needs action: re-enter the answer values |
 | Tests | Questions in tests, Questions drawn through random blocks and question sets, Pools and question banks | Question counts and how they're drawn | Different: check the tests named still offer the same questions |
 | Tests | Test exceptions | Extra time or attempts given to learners or groups | Different: re-create the exceptions named |

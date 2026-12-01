@@ -28,7 +28,7 @@
 {% endif %}
 | Checks | {{ statuses["same"] }} same, {{ statuses["expected"] }} expected changes, {{ statuses["expected fix"] }} expected but should fix, {{ statuses["different"] }} different, {{ statuses["action"] }} need action, {{ statuses["not checked"] }} not checked |
 {% if rem %}
-| Remediation | {{ rem.item_changes | length }} item change(s), {{ rem.column_changes | length }} grade column change(s); checks: {{ rem.moves["fixed by remediation"] }} fixed, {{ rem.moves["still open"] }} still open, {{ rem.moves["changed by remediation"] }} changed; IDs: {{ rem.ids["kept"] }} kept{% if rem.ids_lost %}, **{{ rem.ids_lost | length }} gone**{% endif %}{% set lr = (rem.grades.changed + rem.grades.gone if rem.grades else 0) + (rem.scorm.changed + rem.scorm.gone if rem.scorm else 0) %}{% if lr %}; **{{ lr }} learner record(s) changed or gone**{% endif %} |
+| Remediation | {{ rem.item_changes | length }} item change(s), {{ rem.column_changes | length }} grade column change(s){% if rem.conditions_changed_on %}, **release conditions changed on {{ rem.conditions_changed_on | length }} item(s)**{% endif %}; checks: {{ rem.moves["fixed by remediation"] }} fixed, {{ rem.moves["still open"] }} still open, {{ rem.moves["changed by remediation"] }} changed; IDs: {{ rem.ids["kept"] }} kept{% if rem.ids_lost %}, **{{ rem.ids_lost | length }} gone**{% endif %}{% set lr = (rem.grades.changed + rem.grades.gone if rem.grades else 0) + (rem.scorm.changed + rem.scorm.gone if rem.scorm else 0) %}{% if lr %}; **{{ lr }} learner record(s) changed or gone**{% endif %} |
 {% endif %}
 | Status | {% if actions %}**{{ actions | length }} item(s) need action before release**{% elif different %}**Review {{ different | length }} difference(s) before release**{% else %}**Ready to verify and release**{% endif %}{% if improvements %}; {{ improvements | length }} item(s) to fix after release, which don't hold it up{% endif %} |
 
@@ -62,6 +62,16 @@ What changed between the copy as converted and the copy now. Learner records and
 {% endfor %}
 {% if not rem.grades and not rem.scorm %}
 - Not compared: one of the two runs didn't read learner records.
+{% endif %}
+
+### Release conditions
+
+{% if rem.conditions_changed_on %}
+**Conditions were added or removed on {{ rem.conditions_changed_on | length }} item(s) that were there before and after:** {% for x in rem.conditions_changed_on %}{{ x.title }} ({{ x.content_pk }}){{ "; " if not loop.last else "." }}{% endfor %} Remediation normally leaves conditions alone unless a rule sets them, so check each one: rules on an item are alternatives, so an added rule opens the item to more learners, and a removed one closes it. Every condition added or removed is in "Changes" below.
+{% elif rem.condition_changes %}
+Conditions changed only on items Remediation added or deleted (listed under "Changes").
+{% else %}
+No condition was added or removed, item by item.
 {% endif %}
 
 ### IDs
@@ -99,11 +109,11 @@ Every check has the same result as in the copy as converted.
 
 | What | Change | ID | Title | Before | After |
 |---|---|---|---|---|---|
-{% for r in (rem.item_changes + rem.column_changes)[:60] %}
+{% for r in (rem.item_changes + rem.column_changes + rem.condition_changes)[:60] %}
 | {{ r.what }} | {{ r.change }} | {{ r.content_pk }} | {{ r.title | replace("|", "/") }} | {{ r.before | replace("|", "/") }} | {{ r.after | replace("|", "/") }} |
 {% endfor %}
-{% if (rem.item_changes + rem.column_changes) | length > 60 %}
-| | | | ({{ (rem.item_changes + rem.column_changes) | length - 60 }} more rows in remediation_changes.csv) | | |
+{% if (rem.item_changes + rem.column_changes + rem.condition_changes) | length > 60 %}
+| | | | ({{ (rem.item_changes + rem.column_changes + rem.condition_changes) | length - 60 }} more rows in remediation_changes.csv) | | |
 {% endif %}
 {% else %}
 No item or grade column changed.
