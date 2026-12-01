@@ -145,10 +145,13 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | Tests | Questions drawn through random blocks and question sets, Pools and question banks | S5e | `qti_block_mapping` rows in deployed tests (with a `course_assessment` row); `qti_asi_data.bbmd_assessmenttype` 4 |
 | Tests | Questions in tests | S5d | Questions per `qti_asi_data.bbmd_questiontype` |
 | Tests | Test exceptions | S12b | `user_test_option` rows |
-| Learner records | Attempts in progress, Submissions waiting for grading | S7 | `attempt.status` counts per grade row |
-| Learner records | Grade and attempt records matching | S7, M2 | Per learner (`users_pk1`) and matched column: attempts, submitted, open and waiting attempts (`attempt.status`), highest score (`attempt.score`), `gradebook_grade.manual_score` and `exempt_ind` |
-| Learner records | Unavailable students' records, Disabled students' records | S2b | Totals of `gradebook_grade` rows, `attempt` rows and SCORM registrations |
+| Grades and attempts | Attempts in progress, Submissions waiting for grading | S7 | `attempt.status` counts per grade row |
+| Grades and attempts | Grade and attempt records matching | S7, M2 | Per learner (`users_pk1`) and matched column: attempts, submitted, open and waiting attempts (`attempt.status`), highest score (`attempt.score`), `gradebook_grade.manual_score` and `exempt_ind` |
+| Grades and attempts | Unavailable students' grades and attempts, Disabled students' grades and attempts | S2b | Totals of `gradebook_grade` rows and `attempt` rows |
 | SCORM | SCORM records with the same resume state | S10 | Per learner, package and attempt: a fingerprint of `scormactivityrt.location`, `suspend_data`, `completion_status`, `success_status` and `score_raw`, or of `scormregistration.runtime_data` where the engine hasn't written those out |
+| SCORM | Unavailable students' SCORM learner records, Disabled students' SCORM learner records | S2b | Totals of `scormregistration` rows |
+
+**Three kinds of record, kept apart.** An *enrollment* is a student's membership of the course (`course_users`), counted under Members. *Grades and attempts* (`gradebook_grade`, `attempt`) are the student's progress and can gate completion, so one that is missing or differs needs action before release. A *learner record* is one learner's SCORM progress in one package (`scormregistration` with its activity rows); it is not an enrollment. One that is missing or differs for a student still enrolled is reported under "Expected, should fix": the student keeps their grades and attempts and restarts the package instead of resuming it. A student who is no longer enrolled has neither in the copy, so check enrollments first.
 
 **Folders moved up by conversion** (the table of the same name): "Original location" is the chain of `course_contents.title` values up the `parent_pk1` links; "Level" counts from the top of Course Content.
 

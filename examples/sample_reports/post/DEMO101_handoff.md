@@ -2,7 +2,7 @@
 
 **Prepared for:** Sample University | **Post-scan:** 2026-12-01 10:00 (UTC-05:00) | **Baseline:** 2026-11-30 08:00 (UTC-05:00) | **Batch:** sample_post
 
-> Generated from the LMS reporting database by convscan 0.9.4, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+> Generated from the LMS reporting database by convscan 0.10.0, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
 
 ## Summary
 
@@ -13,7 +13,7 @@
 | Course primary key (`course_main.pk1`) | 101 → 901 |
 | Learners | 4 members, 2 in progress |
 | Conversion log (Content Collection) | `/internal/courses/DEMO101-7777/report/ReportFile__5000_1convert.json`, with counts by category in `/internal/courses/DEMO101-7777/report/ReportFile__5000_1convert_Summary.json`. An administrator opens either at `/bbcswebdav` plus the path |
-| Checks | 21 same, 3 expected changes, 1 expected but should fix, 0 different, 4 need action, 0 not checked |
+| Checks | 22 same, 3 expected changes, 1 expected but should fix, 0 different, 4 need action, 0 not checked |
 | Status | **4 item(s) need action before release**; 1 item(s) to fix after release, which don't hold it up |
 
 ## Needs action before release
@@ -25,7 +25,7 @@
 
 ## Expected, should fix: not blockers
 
-Conversion always makes these changes, and learners lose nothing through them: every item is still there and still reachable, so they don't hold up release. They should still be put right after the course opens, so the Ultra course reads the way the Original did. The pre-conversion report lists the predictable ones under "Needs fixing" or "Improves the experience".
+These don't hold up release: every item is still there and still reachable, and learners' grades and attempts are checked separately. Most are changes conversion always makes; a SCORM learner record that is missing or differs is listed here too, because a learner still enrolled keeps their grades and attempts and restarts the package instead of resuming it. They should still be put right after the course opens, so the Ultra course reads the way the Original did. The pre-conversion report lists the predictable ones under "Needs fixing" or "Improves the experience".
 
 - **Folders moved up by conversion:** This site allows 3 levels of nested content. Conversion moves each folder nested too deep up to sit directly in its learning module, with the items directly in it: see "Folders moved up by conversion" below for where each one is now. Learners lose nothing, so this doesn't block release: fix it after the course opens.
 
@@ -56,11 +56,12 @@ Conversion always makes these changes, and learners lose nothing through them: e
 | Tests | Pools and question banks | 0 | 1 | Expected | Undeployed tests became question banks (a site setting, listed below). |
 | Tests | Questions in tests | 6 | 6 | Same | 6 Multiple Choice question(s) are stored as Multiple Answer in Ultra (single answer). |
 | Tests | Test exceptions | 0 | 0 | Same |  |
-| Learner records | Attempts in progress | 1 | 1 | Same | Original: 1 tests. Ultra: 1 tests. |
-| Learner records | Submissions waiting for grading | 0 | 0 | Same |  |
-| Learner records | Grade and attempt records matching | 6 | 6 | Same |  |
+| Grades and attempts | Attempts in progress | 1 | 1 | Same | Original: 1 tests. Ultra: 1 tests. |
+| Grades and attempts | Submissions waiting for grading | 0 | 0 | Same |  |
+| Grades and attempts | Grade and attempt records matching | 6 | 6 | Same |  |
 | SCORM | SCORM records with the same resume state | 2 | 2 | Same | Bookmark, suspend data, status and score compared (2 from the engine's runtime record).  |
-| Learner records | Unavailable students' records | 1 learner(s), 4 record(s) | 1 learner(s), 4 record(s) | Same | Compared as totals: grade records, attempts and SCORM records. |
+| Grades and attempts | Unavailable students' grades and attempts | 1 student(s), 3 grade record(s) | 1 student(s), 3 grade record(s) | Same | Compared as totals. |
+| SCORM | Unavailable students' SCORM learner records | 1 student(s), 1 learner record(s) | 1 student(s), 1 learner record(s) | Same | Compared as totals. |
 | Grades | Hidden columns now visible | 1 | 1 | Needs action | Decide whether to hide, remove or keep: Placement Test |
 
 ## Folders moved up by conversion

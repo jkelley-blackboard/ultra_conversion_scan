@@ -46,9 +46,12 @@ def test_handoff_reports_losses_and_matches(tmp_path):
     assert "1 question(s) lost their answer values" in text                  # partial credit reset
     assert "Hidden columns now visible" in text and "Placement Test" in text
     assert "| SCORM | SCORM records with the same resume state | 2 | 2 | Same |" in text   # HTML title normalized
-    assert "| Learner records | Grade and attempt records matching | 6 | 6 | Same |" in text
-    assert ("| Learner records | Unavailable students' records | 1 learner(s), 4 record(s) | "
-            "1 learner(s), 4 record(s) | Same |") in text
+    assert "| Grades and attempts | Grade and attempt records matching | 6 | 6 | Same |" in text
+    # Grades and attempts and SCORM learner records are separate checks, never added together.
+    assert ("| Grades and attempts | Unavailable students' grades and attempts | 1 student(s), 3 grade record(s) | "
+            "1 student(s), 3 grade record(s) | Same |") in text
+    assert ("| SCORM | Unavailable students' SCORM learner records | 1 student(s), 1 learner record(s) | "
+            "1 student(s), 1 learner record(s) | Same |") in text
     assert "compared as totals, not one by one" in text
     assert "Ultra drops the weighted total column." in text
     assert "Added by conversion: Document +2; Folder +2." in text            # plain names, not system values
@@ -89,12 +92,19 @@ def test_inactive_totals_that_differ_are_reported():
     base = {"S1": [{"course_id": "A"}], "S2b": [row("A", 3, 1)]}
     post = {"S1": [{"course_id": "A-7777"}], "S2b": [row("A-7777", 3, 0)], "S2b_now": [row("A", 3, 1)]}
     checks, _ = compare.compare_course("A", "A-7777", base, post, {"S2b"}, {"S2b", "S2b_now"})
-    c = next(k for k in checks if k["check"] == "Unavailable students' records")
-    assert c["status"] == compare.DIFFERENT and "SCORM records 1 to 0" in c["note"]
+    # Missing SCORM learner records are reported but don't hold up release; grades and attempts are separate.
+    c = next(k for k in checks if k["check"] == "Unavailable students' SCORM learner records")
+    assert c["status"] == compare.EXPECTED_FIX and "SCORM learner records 1 to 0" in c["note"]
+    g = next(k for k in checks if k["check"] == "Unavailable students' grades and attempts")
+    assert g["status"] == compare.SAME
     # Access that changed after the pre-scan: the copy matches the Original now.
     post["S2b_now"] = [row("A", 3, 0)]
     checks, _ = compare.compare_course("A", "A-7777", base, post, {"S2b"}, {"S2b", "S2b_now"})
-    assert next(k for k in checks if k["check"] == "Unavailable students' records")["status"] == compare.EXPECTED
+    assert next(k for k in checks if k["check"] == "Unavailable students' SCORM learner records")["status"] == compare.EXPECTED
+    # Missing grades and attempts are progress and can gate completion: they need action.
+    post = {"S1": [{"course_id": "A-7777"}], "S2b": [row("A-7777", 2, 1)]}
+    checks, _ = compare.compare_course("A", "A-7777", base, post, {"S2b"}, {"S2b"})
+    assert next(k for k in checks if k["check"] == "Unavailable students' grades and attempts")["status"] == compare.ACTION
 
 
 def test_id_map(tmp_path):
@@ -231,7 +241,11 @@ def test_after_remediation_matches_by_id(tmp_path):
     assert "| item | added | 999 | Textbook |" in text
     assert "| item | hidden |" in text and "Advanced Readings" in text
     assert "| grade column | title not following its item |" in text            # item renamed, column not
-    assert "unchanged" in text and "**" not in text.split("### Learner records")[1].split("### IDs")[0]
+    records = text.split("### Enrollments")[1].split("### Release conditions")[0]
+    assert "unchanged" in records and "**" not in records
+    for heading in ("### Grades and attempts", "### SCORM learner records", "it is not an enrollment"):
+        assert heading in records or heading.replace("it is", "It is") in records
+    assert "the copy was made again" not in text
     assert "None was lost." in text
     assert "| Area | Check | Original | Ultra copy | Result | As converted | Note |" in text
     rows = list(csv.DictReader(open(out / "remediation_changes.csv", encoding="utf-8")))

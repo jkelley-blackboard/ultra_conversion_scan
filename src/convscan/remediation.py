@@ -7,8 +7,12 @@ its ID (course_contents.pk1, gradebook_main.pk1), so this module matches by ID:
 
 - items (S3b) and grade columns (S4): what Remediation deleted, added, moved, renamed, hid or showed,
   and reordered;
-- learner records (S7, S10): they should be exactly as they were, since Remediation shouldn't change a
-  grade, an attempt or a SCORM record;
+- grade and attempt records (S7) and SCORM learner records (S10): they should be exactly as they
+  were, since Remediation shouldn't change a grade, an attempt or a learner's SCORM progress. A learner
+  record is a SCORM record (scormregistration and its activity rows), not an enrollment: enrollments
+  (course_users, S2) are reported beside them, because a student no longer enrolled has no records to
+  read, which is an enrollment change, not lost progress;
+- the course key (S1): a copy deleted and made again has new IDs throughout, so nothing matches;
 - the ID map: the IDs the copy had as converted should all still exist;
 - the hand-off checks: each check's result as converted and after Remediation.
 """
@@ -211,9 +215,18 @@ def compare_remediation(o: str, n: str, prev: dict, now: dict, ran_prev: set, ra
     gated = sorted({(r["content_pk"], r["title"]) for r in conds
                     if not (r["change"] == "removed" and r["content_pk"] in deleted)
                     and not (r["change"] == "added" and r["content_pk"] in added)}, key=lambda x: str(x[1]))
+    # A copy deleted and made again has a new course key: nothing in it can be matched by ID.
+    keys = [(_rows(d, "S1", n) or [{}])[0].get("crs_pk") for d in (prev, now)]
+    recreated = {"before": keys[0], "now": keys[1]} if all(keys) and str(keys[0]) != str(keys[1]) else None
+    # Enrollments (course_users) are not learner records: a student who is no longer enrolled takes their
+    # grades and SCORM records out of the scan with them, which is an enrollment change, not lost progress.
+    def students(d):
+        r = (_rows(d, "S2", n) or [{}])[0]
+        return int(r["students"]) if r.get("students") not in (None, "") else None
+    enrolled = {"before": students(prev), "now": students(now)} if both("S2") else None
     return {"item_changes": items, "column_changes": cols, "condition_changes": conds,
             "conditions_changed_on": [{"content_pk": k, "title": t} for k, t in gated],
-            "grades": grades, "scorm": scorm,
+            "grades": grades, "scorm": scorm, "recreated": recreated, "enrolled": enrolled,
             "counts": [{"what": w, "change": c, "n": k} for (w, c), k in sorted(counts.items())]}
 
 

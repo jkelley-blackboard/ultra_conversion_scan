@@ -2,7 +2,7 @@
 
 **Prepared for:** Sample University | **Post-scan:** 2026-12-01 10:00 (UTC-05:00) | **Baseline:** 2026-11-30 08:00 (UTC-05:00) | **Batch:** sample_post
 
-> Generated from the LMS reporting database by convscan 0.9.4, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+> Generated from the LMS reporting database by convscan 0.10.0, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
 
 ## Summary
 
@@ -41,11 +41,11 @@
 | Tests | Questions drawn through random blocks and question sets | 0 | 0 | Same |  |
 | Tests | Questions in tests | 2 | 2 | Same |  |
 | Tests | Test exceptions | 0 | 0 | Same |  |
-| Learner records | Attempts in progress | 0 | 0 | Same |  |
-| Learner records | Submissions waiting for grading | 1 | 1 | Same | Original: 1 assignments. Ultra: 1 tests. (Assignments convert to Ultra assessments, so the split by type changes.) |
-| Learner records | Grade and attempt records matching | 4 | 4 | Same |  |
+| Grades and attempts | Attempts in progress | 0 | 0 | Same |  |
+| Grades and attempts | Submissions waiting for grading | 1 | 1 | Same | Original: 1 assignments. Ultra: 1 tests. (Assignments convert to Ultra assessments, so the split by type changes.) |
+| Grades and attempts | Grade and attempt records matching | 4 | 4 | Same |  |
 | SCORM | SCORM records with the same resume state | 0 | 0 | Same | No SCORM records in this course. |
-| Learner records | Unavailable students' records | 1 learner(s), 2 record(s) | 1 learner(s), 2 record(s) | Same | Compared as totals: grade records, attempts and SCORM records. |
+| Grades and attempts | Unavailable students' grades and attempts | 1 student(s), 2 grade record(s) | 1 student(s), 2 grade record(s) | Same | Compared as totals. |
 
 ## ID map
 

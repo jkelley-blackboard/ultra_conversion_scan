@@ -251,7 +251,7 @@ convscan post --manifest batch01.csv --baseline batch01_pre --out batch01_post
 ```
 
 If the copies were made without learner activity (a test copy, say), add `--no-students`: student
-counts and learner records left in the Original then show as Expected, not Different.
+counts, grades and attempts, and SCORM learner records left in the Original then show as Expected, not Different.
 
 A large batch of copies is a lot of new data, and the replica can fall further behind than usual while
 it catches up. A scan of half-copied courses would report losses that aren't real, so `post` won't run
@@ -276,8 +276,15 @@ comparison matches items and grade columns by ID, not by title: moving or renami
 so a renamed item reads as renamed, not as one item lost and another added. It adds a **Remediation**
 section:
 
-- **Learner records:** grades, attempts and SCORM records should be exactly as they were. Any that
-  changed or went are listed, to explain before release.
+- **Enrollments:** students enrolled as converted and now. A student no longer enrolled has no grades
+  or SCORM records in the copy, so read this first.
+- **Grades and attempts:** should be exactly as they were. They are progress and can gate completion,
+  so any that changed or went must be explained before release.
+- **SCORM learner records:** a learner record is one learner's SCORM progress in one package, not an
+  enrollment. Any that changed or went are reported; for a learner still enrolled they don't hold up
+  release, because the learner keeps their grades and attempts and restarts the package.
+- **Copy made again:** if the copy was deleted and made again after the run given to `--after`, its
+  course key differs and the report says so: nothing matches by ID, so post-scan it afresh instead.
 - **Release conditions:** each condition added or removed, item by item (matched by ID). Remediation
   shouldn't change conditions unless a rule sets them; an added rule opens an item to more learners.
 - **IDs:** every grade column ID and its item's ID should still exist. Any that went must be updated in
@@ -475,7 +482,7 @@ Most problems show up at one of three moments: setting up, scanning, or reading 
 | Message or symptom | What it means | What to do |
 |---|---|---|
 | Many "Different" rows straight after a copy | The copies may not have finished replicating | Run `post` again under a new name |
-| "Not checked" on learner records | The scan ran with `--no-learner`, or a learner query failed | Rerun without `--no-learner` |
+| "Not checked" on grades and attempts or SCORM learner records | The scan ran with `--no-learner`, or a learner query failed | Rerun without `--no-learner` |
 | "Different" on unavailable or disabled students' records | Their totals differ between the Original and the copy | Scan the Original again with `pre --all-learners`, then `post` against that scan, to see whose records |
 | A course is missing from the reports | Its ID in the manifest doesn't exist on the site | Check the course ID |
 
@@ -507,11 +514,11 @@ works in place of a run name; data and reports then stay together in that folder
 | Option | Effect |
 |---|---|
 | `--config <file>` | The config to use. Goes before the command name |
-| `--no-learner` | Skips the queries that return a row per learner. Quicker, but the hand-off can't check learner records, and says so |
+| `--no-learner` | Skips the queries that return a row per learner. Quicker, but the hand-off can't check grades and attempts or SCORM learner records, and says so |
 | `--all-learners` | `pre` and `sql` only: reads every enabled student's records one by one, not only students in progress. `post` follows its baseline |
 | `--ignore-lag` | `post` only: runs even while the replica is behind |
 | `--after <post run>` | `post` only: the copies have been remediated since that post-scan. Adds the Remediation section, matched by ID, and uses that run's baseline unless `--baseline` is given |
-| `--no-students` | `post` and `render`: the copies were made without user activity. Student counts, learner records (grades and attempts, work in progress, SCORM resume state) and unavailable or disabled students' records that stay in the Original show as Expected instead of Different, as long as the copy has none; the non-student members kept are counted. On `render` it marks an existing post-scan run |
+| `--no-students` | `post` and `render`: the copies were made without user activity. Student counts, grades and attempts (with work in progress), SCORM learner records, and unavailable or disabled students' totals that stay in the Original show as Expected instead of Different, as long as the copy has none; the non-student members kept are counted. On `render` it marks an existing post-scan run |
 | `--no-reread` | `post` only: doesn't read the Originals again, and compares with the baseline alone. Quicker, but a change to an Original after the pre-scan (a new enrollment, a learner's work) shows as Different rather than Expected |
 | `--suffix <text>` | Overrides the new-ID suffix for this run. `--suffix ""` (with no prefix) compares each course with itself, a quick way to try the tool on any site |
 | `--prefix <text>` | Overrides the new-ID prefix for this run, for example `--prefix ULTRA- --suffix ""` |

@@ -380,6 +380,13 @@ prints it, so a report can be traced to the code that made it. Each release is t
 
 Bump the version in the commit that makes the change, rebuild the sample reports, and add a line below.
 
+### 0.10.0 (2026-12-01)
+
+Enrollments, grades and attempts, and SCORM learner records are reported apart and never added
+together. Missing or different grades and attempts need action (they are progress and can gate
+completion); missing or different SCORM learner records are reported under "Expected, should fix".
+`post --after` counts students enrolled before and after, and says when the copy was made again.
+
 ### 0.8.0 (2026-11-22)
 
 - **New setting `tracked_columns`:** a CSV of the Original grade columns an outside system tracks (header

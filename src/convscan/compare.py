@@ -875,22 +875,25 @@ def check_work_in_progress(p: Pair):
         ov, od = wip(p.orig("S7"), fld)
         nv, nd = wip(p.copy("S7"), fld)
         if not p.students_copied and ov and not nv:
-            p.add("Learner records", label, ov, nv, EXPECTED,
+            p.add("Grades and attempts", label, ov, nv, EXPECTED,
                   f"Copied without students: this work stays in the Original (Original: {od}).")
             continue
         note = f"Original: {od}. Ultra: {nd}." if (ov or nv) else ""
         if ov == nv and od != nd:
             note += " (Assignments convert to Ultra assessments, so the split by type changes.)"
-        p.add("Learner records", label, ov, nv, SAME if ov == nv else DIFFERENT, note.strip())
+        if ov != nv:
+            note += (" Work in progress and waiting for grading is learners' progress, and can gate completion:"
+                     " find out why before release.")
+        p.add("Grades and attempts", label, ov, nv, SAME if ov == nv else ACTION, note.strip())
 
 
 def check_learner_records(p: Pair):
     """Every learner's grades and attempts on every column (S7), columns matched through M2."""
     if not (p.both("S7") and "M2" in p.ran_post):
-        p.add("Learner records", "Grade and attempt records", "", "", NOT_CHECKED,
+        p.add("Grades and attempts", "Grade and attempt records", "", "", NOT_CHECKED,
               "The learner-level data or the column map is missing from one of the scans (run without --no-learner).")
         return
-    if _left_in_original(p, "S7", "Learner records", "Grade and attempt records matching", "record(s)"):
+    if _left_in_original(p, "S7", "Grades and attempts", "Grade and attempt records matching", "record(s)"):
         return
     cmap = column_map(p.post, p.o)
     new_rows = {(r["users_pk1"], r["col_pk"]): r for r in p.copy("S7")}
@@ -925,15 +928,17 @@ def check_learner_records(p: Pair):
     note = []
     if differing or missing:
         note.append(f"{differing} differ and {missing} missing, for {len(learners)} learner(s); "
-                    "details in data/diff_learner_records.csv.")
+                    "details in data/diff_learner_records.csv. Grades and attempts are learners' progress and "
+                    "can gate completion: find out why before release, checking first that the learners are "
+                    "still enrolled in the copy.")
     if unmapped:
         note.append(f"{unmapped} sit in grade columns the ID map couldn't match one to one: "
                     "resolve those columns, then re-run.")
     if since:
         note.append(f"{since} changed after the pre-scan (learner activity) and match the Original now.")
-    p.add("Learner records", "Grade and attempt records matching", compared,
-          compared - differing - missing - unmapped, SAME if not (differing or missing or unmapped) else DIFFERENT,
-          " ".join(note))
+    p.add("Grades and attempts", "Grade and attempt records matching", compared,
+          compared - differing - missing - unmapped,
+          ACTION if (differing or missing) else (DIFFERENT if unmapped else SAME), " ".join(note))
 
 
 def _left_in_original(p: Pair, label: str, area: str, check: str, what: str) -> bool:
@@ -992,56 +997,67 @@ def check_scorm(p: Pair):
                             "field": f"SCORM {r['scorm_title']} attempt {r['attempt_no']} resume state",
                             "original": r.get("blob_locations") or a[1], "copy": other.get("blob_locations") or b[1]})
     bad = compared - same - unsaved
-    status = DIFFERENT if bad else (NOT_CHECKED if compared and same == 0 else SAME)
+    # A SCORM learner record that differs or is missing is reported but doesn't hold up release: the
+    # learner's progress and completion are in their grades and attempts (checked separately), and the
+    # learner restarts the package rather than resuming it.
+    status = EXPECTED_FIX if bad else (NOT_CHECKED if compared and same == 0 else SAME)
     p.add("SCORM", "SCORM records with the same resume state", compared, same, status,
           ("No SCORM records in this course." if not compared else "")
           + (f"Bookmark, suspend data, status and score compared ({from_blob} from the engine's runtime "
              "record). " if same else "")
           + (f"{unsaved} could not be compared (no readable resume state on one side): check those in the "
              "learner view. " if unsaved else "")
-          + (f"{bad} differ or are missing." if bad else ""))
+          + (f"{bad} differ or are missing. A missing SCORM learner record is not a missing enrollment: a "
+             "learner still enrolled restarts the package instead of resuming it, and keeps their grades "
+             "and attempts (checked under Grades and attempts). Report it; it doesn't hold up release."
+             if bad else ""))
 
 
-# Totals compared for students whose records aren't read one by one (S2b), with plain names.
-_INACTIVE = (("learners", "learners"), ("grade_rows", "grade records"), ("attempts", "attempts"),
-             ("open", "attempts in progress"), ("needs_grading", "waiting for grading"),
-             ("scorm_registrations", "SCORM records"))
+# Totals compared for students whose records aren't read one by one (S2b), with plain names. Grades and
+# attempts are one check and SCORM learner records another: they are different records and never added up.
+_INACTIVE_GRADES = (("learners", "students"), ("grade_rows", "grade records"), ("attempts", "attempts"),
+                    ("open", "attempts in progress"), ("needs_grading", "waiting for grading"))
+_INACTIVE_SCORM = (("learners", "students"), ("scorm_registrations", "SCORM learner records"))
 
 
 def check_inactive_records(p: Pair):
-    """Unavailable and disabled students' records, compared as totals (S2b). They copy too, but by
-    default no one's grades or SCORM state is read one by one unless they're in progress."""
+    """Unavailable and disabled students' grades and attempts, and their SCORM learner records, compared
+    as totals (S2b), each in its own check. They copy too, but by default no one's grades or SCORM state is
+    read one by one unless they're in progress."""
     if not p.both("S2b"):
         return
 
-    def totals(rows, state):
+    def totals(rows, state, fields):
         r = next((x for x in rows if x.get("state") == state), {})
-        return {k: r.get(k) or 0 for k, _ in _INACTIVE}
+        return {k: r.get(k) or 0 for k, _ in fields}
 
-    def show(t):
-        return f"{t['learners']} learner(s), {t['grade_rows'] + t['scorm_registrations']} record(s)"
-
-    for state, label in (("unavailable", "Unavailable students' records"),
-                         ("disabled", "Disabled students' records")):
-        a, b = totals(p.orig("S2b"), state), totals(p.copy("S2b"), state)
-        if not any(a.values()) and not any(b.values()):
-            continue
-        now = totals(p.now("S2b"), state) if "S2b_now" in p.ran_post else None
-        if not p.students_copied and not any(b.values()):
-            p.add("Learner records", label, show(a), show(b), EXPECTED,
-                  "Copied without students: their records stay in the Original.")
-            continue
-        if a == b:
-            p.add("Learner records", label, show(a), show(b), SAME,
-                  "Compared as totals: grade records, attempts and SCORM records.")
-        elif now == b:
-            p.add("Learner records", label, show(a), show(b), EXPECTED,
-                  "Matches the Original now: learners' access changed after the pre-scan.")
-        else:
-            off = "; ".join(f"{name} {a[k]} to {b[k]}" for k, name in _INACTIVE if a[k] != b[k])
-            p.add("Learner records", label, show(a), show(b), DIFFERENT,
-                  f"Totals differ: {off}. To see whose, scan the Original again with every learner "
-                  "(pre --all-learners) and post-scan against that.")
+    kinds = (("Grades and attempts", "grades and attempts", _INACTIVE_GRADES, "grade_rows", "grade record(s)"),
+             ("SCORM", "SCORM learner records", _INACTIVE_SCORM, "scorm_registrations", "learner record(s)"))
+    for state, who in (("unavailable", "Unavailable students'"), ("disabled", "Disabled students'")):
+        for area, what, fields, key, unit in kinds:
+            label = f"{who} {what}"
+            a, b = totals(p.orig("S2b"), state, fields), totals(p.copy("S2b"), state, fields)
+            if not a[key] and not b[key]:
+                continue
+            show = lambda t: f"{t['learners']} student(s), {t[key]} {unit}"
+            now = totals(p.now("S2b"), state, fields) if "S2b_now" in p.ran_post else None
+            if not p.students_copied and not any(b.values()):
+                p.add(area, label, show(a), show(b), EXPECTED,
+                      "Copied without students: their records stay in the Original.")
+            elif a == b:
+                p.add(area, label, show(a), show(b), SAME, "Compared as totals.")
+            elif now == b:
+                p.add(area, label, show(a), show(b), EXPECTED,
+                      "Matches the Original now: learners' access changed after the pre-scan.")
+            else:
+                off = "; ".join(f"{name} {a[k]} to {b[k]}" for k, name in fields if a[k] != b[k])
+                fewer = b["learners"] < a["learners"]
+                p.add(area, label, show(a), show(b), ACTION if area == "Grades and attempts" else EXPECTED_FIX,
+                      f"Totals differ: {off}. "
+                      + ("Fewer of these students are enrolled in the copy, which accounts for records "
+                         "that aren't there: check the enrollments under Members first. " if fewer else "")
+                      + "To see whose, scan the Original again with every learner (pre --all-learners) "
+                      "and post-scan against that.")
 
 
 def check_hidden_columns(p: Pair):

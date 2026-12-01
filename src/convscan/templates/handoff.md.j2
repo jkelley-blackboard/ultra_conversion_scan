@@ -28,7 +28,7 @@
 {% endif %}
 | Checks | {{ statuses["same"] }} same, {{ statuses["expected"] }} expected changes, {{ statuses["expected fix"] }} expected but should fix, {{ statuses["different"] }} different, {{ statuses["action"] }} need action, {{ statuses["not checked"] }} not checked |
 {% if rem %}
-| Remediation | {{ rem.item_changes | length }} item change(s), {{ rem.column_changes | length }} grade column change(s){% if rem.conditions_changed_on %}, **release conditions changed on {{ rem.conditions_changed_on | length }} item(s)**{% endif %}; checks: {{ rem.moves["fixed by remediation"] }} fixed, {{ rem.moves["still open"] }} still open, {{ rem.moves["changed by remediation"] }} changed; IDs: {{ rem.ids["kept"] }} kept{% if rem.ids_lost %}, **{{ rem.ids_lost | length }} gone**{% endif %}{% set lr = (rem.grades.changed + rem.grades.gone if rem.grades else 0) + (rem.scorm.changed + rem.scorm.gone if rem.scorm else 0) %}{% if lr %}; **{{ lr }} learner record(s) changed or gone**{% endif %} |
+| Remediation | {{ rem.item_changes | length }} item change(s), {{ rem.column_changes | length }} grade column change(s){% if rem.conditions_changed_on %}, **release conditions changed on {{ rem.conditions_changed_on | length }} item(s)**{% endif %}; checks: {{ rem.moves["fixed by remediation"] }} fixed, {{ rem.moves["still open"] }} still open, {{ rem.moves["changed by remediation"] }} changed; IDs: {{ rem.ids["kept"] }} kept{% if rem.ids_lost %}, **{{ rem.ids_lost | length }} gone**{% endif %}{% set gr = (rem.grades.changed + rem.grades.gone if rem.grades else 0) %}{% set lr = (rem.scorm.changed + rem.scorm.gone if rem.scorm else 0) %}{% if gr %}; **{{ gr }} grade and attempt record(s) changed or gone**{% endif %}{% if lr %}; **{{ lr }} SCORM learner record(s) changed or gone**{% endif %}{% if rem.enrolled and rem.enrolled.before is not none and rem.enrolled.now is not none and rem.enrolled.now < rem.enrolled.before %}; **students enrolled {{ rem.enrolled.before | n }} to {{ rem.enrolled.now | n }}**{% endif %}{% if rem.recreated %}; **the copy was made again: not comparable**{% endif %} |
 {% endif %}
 | Status | {% if actions %}**{{ actions | length }} item(s) need action before release**{% elif different %}**Review {{ different | length }} difference(s) before release**{% else %}**Ready to verify and release**{% endif %}{% if improvements %}; {{ improvements | length }} item(s) to fix after release, which don't hold it up{% endif %} |
 
@@ -43,7 +43,7 @@
 {% if improvements %}
 ## Expected, should fix: not blockers
 
-Conversion always makes these changes, and learners lose nothing through them: every item is still there and still reachable, so they don't hold up release. They should still be put right after the course opens, so the Ultra course reads the way the Original did. The pre-conversion report lists the predictable ones under "Needs fixing" or "Improves the experience".
+These don't hold up release: every item is still there and still reachable, and learners' grades and attempts are checked separately. Most are changes conversion always makes; a SCORM learner record that is missing or differs is listed here too, because a learner still enrolled keeps their grades and attempts and restarts the package instead of resuming it. They should still be put right after the course opens, so the Ultra course reads the way the Original did. The pre-conversion report lists the predictable ones under "Needs fixing" or "Improves the experience".
 
 {% for a in improvements %}
 - **{{ a.check }}:** {{ a.note }}
@@ -53,15 +53,40 @@ Conversion always makes these changes, and learners lose nothing through them: e
 {% if rem %}
 ## Remediation
 
-What changed between the copy as converted and the copy now. Learner records and IDs should come through Remediation unchanged; everything else is listed so it can be checked against the Remediation rules (and the tool's own log of what it did).
+What changed between the copy as converted and the copy now. Enrollments, grade and attempt records, SCORM learner records and IDs should come through Remediation unchanged; everything else is listed so it can be checked against the Remediation rules (and the tool's own log of what it did).
 
-### Learner records
+{% if rem.recreated %}
+> **The copy was deleted and made again** after the run it is compared with (course key `course_main.pk1` {{ rem.recreated.before }} then, {{ rem.recreated.now }} now). Every item, grade column and record has a new ID, so the changes, IDs and records below read as all gone and all added: they don't describe Remediation. Compare this copy with a post run made after it was created (`post` without `--after`), and use that run as `--after` once Remediation has run on it.
 
-{% for label, r in (("Grade and attempt records (`gradebook_grade`, `attempt`)", rem.grades), ("SCORM records (`scormregistration`, `scormactivityrt`)", rem.scorm)) if r %}
-- {{ label }}: {{ r.records | n }} as converted, {{ r.same | n }} unchanged{{ ", **%d changed**" % r.changed if r.changed else "" }}{{ ", **%d gone**" % r.gone if r.gone else "" }}{{ ", %d new" % r.added if r.added else "" }}.{{ " Remediation shouldn't change these: find out why before release." if r.changed or r.gone else "" }}
-{% endfor %}
-{% if not rem.grades and not rem.scorm %}
-- Not compared: one of the two runs didn't read learner records.
+{% endif %}
+Enrollments, grades and attempts, and SCORM learner records are three different things and are counted separately below. A student who is no longer enrolled has no grades, attempts or SCORM records in the copy to read, so check the enrollments first.
+
+### Enrollments
+
+An enrollment is a student's membership of the course (`course_users`, role S).
+
+{% if rem.enrolled and rem.enrolled.before is not none and rem.enrolled.now is not none %}
+- Students enrolled: {{ rem.enrolled.before | n }} as converted, {{ rem.enrolled.now | n }} now.{{ " **%s fewer. Their grades, attempts and SCORM records are no longer in the copy because their enrollments aren't: find out why the enrollments went before reading the counts below.**" % ((rem.enrolled.before - rem.enrolled.now) | n) if rem.enrolled.now < rem.enrolled.before else "" }}
+{% else %}
+- Not compared: one of the two runs didn't count members.
+{% endif %}
+
+### Grades and attempts
+
+{% if rem.grades %}
+- Grade and attempt records (`gradebook_grade`, `attempt`): {% set r = rem.grades %}{{ r.records | n }} as converted, {{ r.same | n }} unchanged{{ ", **%d changed**" % r.changed if r.changed else "" }}{{ ", **%d gone**" % r.gone if r.gone else "" }}{{ ", %d new" % r.added if r.added else "" }}.{{ " These are learners' progress and can gate completion, and Remediation shouldn't change them: find out why before release." if r.changed or r.gone else "" }}
+{% else %}
+- Not compared: one of the two runs didn't read grade and attempt records.
+{% endif %}
+
+### SCORM learner records
+
+A *learner record* is one learner's SCORM progress in one package (`scormregistration` with its activity rows). It is not an enrollment: a missing learner record means missing SCORM progress, not a student who is no longer enrolled.
+
+{% if rem.scorm %}
+- SCORM learner records (`scormregistration`, `scormactivityrt`): {% set r = rem.scorm %}{{ r.records | n }} as converted, {{ r.same | n }} unchanged{{ ", **%d changed**" % r.changed if r.changed else "" }}{{ ", **%d gone**" % r.gone if r.gone else "" }}{{ ", %d new" % r.added if r.added else "" }}.{{ " Remediation shouldn't change these, so report them; they don't hold up release on their own, because progress and completion are in the grades and attempts above." if r.changed or r.gone else "" }}
+{% else %}
+- Not compared: one of the two runs didn't read SCORM learner records.
 {% endif %}
 
 ### Release conditions
