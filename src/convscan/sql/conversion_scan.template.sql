@@ -168,13 +168,19 @@ g as (
                          and coalesce(gm.deleted_ind, 'N') = 'N'
   left join attempt a     on a.gradebook_grade_pk1 = gg.pk1
   group by m.cu_pk),
+-- Registrations are read package by package (the scorm_package_id index) and only then matched
+-- to learners; joining them to m directly let the planner scan the whole registration table.
+reg as materialized (
+  select s.crs_pk,
+         substring(split_part(r.api_registration_id, '-', 2) from '^_?([0-9]+)')::bigint as users_pk1
+  from scope s
+  join course_contents cc  on cc.crsmain_pk1 = s.crs_pk and cc.cnthndlr_handle = 'resource/x-plugin-scormengine'
+  join scormpackage p      on p.api_course_id = '_' || cc.pk1 || '_1'
+  join scormregistration r on r.scorm_package_id = p.scorm_package_id),
 sc as (
   select m.cu_pk, count(*) as scorm_registrations
   from m
-  join course_contents cc  on cc.crsmain_pk1 = m.crs_pk and cc.cnthndlr_handle = 'resource/x-plugin-scormengine'
-  join scormpackage p      on p.api_course_id = '_' || cc.pk1 || '_1'
-  join scormregistration r on r.scorm_package_id = p.scorm_package_id
-                          and split_part(r.api_registration_id, '-', 2) in ('_' || m.users_pk1 || '_1', m.users_pk1::text)
+  join reg on reg.crs_pk = m.crs_pk and reg.users_pk1 = m.users_pk1
   group by m.cu_pk)
 select m.course_id, m.state, count(*) as learners,
   coalesce(sum(g.grade_rows), 0)           as grade_rows,
@@ -802,7 +808,11 @@ order by s.course_id, cc.title, ar.title, ac.crit_type;
 --      '_<content pk1>_1-_<users pk1>_1', written in the Original, or '_<content pk1>_1-<users pk1>',
 --      which bulk copy and convert writes for most of the registrations it copies (seen in
 --      production 2026-12-01: 1,968 of 2,857 in one copy; before 0.9.2 only the first form was
---      matched, so copies read as losing SCORM records they had). The same in S2b. Same learner filter as S7, applied in reg so that no other
+--      matched, so copies read as losing SCORM records they had). The same in S2b. Both forms
+--      are matched by reading the number out once and comparing it with a single equality,
+--      so PostgreSQL can hash the join; 0.9.2 compared with IN (form 1, form 2), which can't
+--      be hashed and held the reporting replica for over 13 minutes on a 99-course scan.
+--      Same learner filter as S7, applied in reg so that no other
 --      learner's registration (or its runtime_data blob) is read.
 --      Each registration's activities are read through a lateral lookup on the engine's indexes,
 --      which all start with engine_tenant_id: joining on the registration and activity IDs alone
@@ -822,7 +832,7 @@ reg as (
   from pkg
   join scormregistration r on r.scorm_package_id = pkg.scorm_package_id
   join course_users cu     on cu.crsmain_pk1 = pkg.crs_pk
-                          and split_part(r.api_registration_id, '-', 2) in ('_' || cu.users_pk1 || '_1', cu.users_pk1::text)
+                          and substring(split_part(r.api_registration_id, '-', 2) from '^_?([0-9]+)')::bigint = cu.users_pk1
                           and cu.role = 'S' and cu.row_status = 0 {LEARNERS}),
 rt as (
   -- A registration with no activity rows yet gets no rt row, so its scos stay NULL below.

@@ -637,9 +637,14 @@ def test_nesting_setting_row_means_four_levels():
 
 def test_scorm_registrations_matched_in_both_id_forms():
     # The Original writes '_<content>_1-_<user>_1'; bulk copy and convert writes '_<content>_1-<user>' for most.
+    # One equality on the number read out of either form, so the join can be hashed (an IN list can't).
     stmts = dict(kit.statements(kit.load_template(), "select 1", "-7777"))
-    assert "in ('_' || cu.users_pk1 || '_1', cu.users_pk1::text)" in stmts["S10"]
-    assert "in ('_' || m.users_pk1 || '_1', m.users_pk1::text)" in stmts["S2b"]
+    extract = "substring(split_part(r.api_registration_id, '-', 2) from '^_?([0-9]+)')::bigint"
+    assert f"{extract} = cu.users_pk1" in stmts["S10"]
+    assert f"{extract} as users_pk1" in stmts["S2b"]
+    assert "reg.users_pk1 = m.users_pk1" in stmts["S2b"]
+    for label in ("S10", "S2b"):
+        assert "users_pk1::text)" not in stmts[label]
 
 
 def test_block_draws_count_deployed_tests_only():
