@@ -247,8 +247,10 @@ from tree t
 left join course_contents p on p.pk1 = t.parent_pk1
 order by t.course_id, t.path;
 
--- S3d. Folders and learning modules nested too deep for the site's limit (S14, 3 levels if
---      unset, 4 with the additional nesting level), in Original courses only. A content area
+-- S3d. Folders and learning modules nested too deep for the site's limit (S14), in Original
+--      courses only. The limit is 3 when course.structure.max_level_of_nesting has no row and 4
+--      when it has one: turning on the additional nesting level writes the row, and its value
+--      isn't the level count (3 on two sites with the setting on, 2026-12-01). A content area
 --      becomes a top-level item in Ultra (level 1), so a container at depth d in the Original
 --      lands at level d + 1. The limit counts levels of nested content, so a container needs a
 --      level below it for its content: with 3 levels, a learning module (1) holds a folder (2),
@@ -261,7 +263,7 @@ order by t.course_id, t.path;
 --      too deep with one more level allowed (the additional nesting level).
 with recursive scope as ({SCOPE}),
 lim as (
-  select coalesce(max(case when r.registry_value ~ '^[0-9]+$' then r.registry_value::int end), 3) as max_level
+  select case when count(*) > 0 then 4 else 3 end as max_level     -- row present = additional level on
   from system_registry r
   where r.registry_key = 'course.structure.max_level_of_nesting'),
 tree as (

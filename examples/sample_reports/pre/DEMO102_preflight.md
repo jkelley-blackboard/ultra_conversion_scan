@@ -2,7 +2,7 @@
 
 **Prepared for:** Sample University | **Scan:** 2026-11-30 08:00 (UTC-05:00) | **Batch:** sample_pre
 
-> Generated from the LMS reporting database by convscan 0.8.1. Figures are as of the scan. Severity: 1 blocks learners, 2 needs fixing, 3 improves the experience, 0 to check by hand. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+> Generated from the LMS reporting database by convscan 0.8.2. Figures are as of the scan. Severity: 1 blocks learners, 2 needs fixing, 3 improves the experience, 0 to check by hand. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
 
 ## In short
 
@@ -47,7 +47,7 @@ These site-wide settings decide how the course converts. Agree them before the f
 |---|---|
 | Blackboard LMS version | 4001.7.0-rel.4+a1cda0a |
 | Content takes the release conditions of its folder or learning module | Yes |
-| Levels of nested content (3 by default, 4 with the additional level) | 3 |
+| Levels of nested content (3 by default, 4 with the additional level) | 3 (default) |
 | Content areas become learning modules | Yes |
 | Folder and learning module descriptions become documents | No |
 | Undeployed tests become question banks | Yes |

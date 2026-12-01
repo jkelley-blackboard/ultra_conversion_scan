@@ -2,7 +2,7 @@
 
 **Prepared for:** Sample University | **Post-scan:** 2026-12-01 10:00 (UTC-05:00) | **Baseline:** 2026-11-30 08:00 (UTC-05:00) | **Batch:** sample_post
 
-> Generated from the LMS reporting database by convscan 0.8.1, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
+> Generated from the LMS reporting database by convscan 0.8.2, by comparing the Ultra copy with the Original as scanned before conversion. Where each value comes from (`table.field`): [REPORT_KEY.md](REPORT_KEY.md).
 
 ## Summary
 
@@ -65,7 +65,7 @@ Grade columns by match: matched 2. An ambiguous or not-found column is resolved 
 |---|---|
 | Blackboard LMS version | 4001.7.0-rel.4+a1cda0a |
 | Content takes the release conditions of its folder or learning module | Yes |
-| Levels of nested content (3 by default, 4 with the additional level) | 3 |
+| Levels of nested content (3 by default, 4 with the additional level) | 3 (default) |
 | Content areas become learning modules | Yes |
 | Folder and learning module descriptions become documents | No |
 | Undeployed tests become question banks | Yes |

@@ -279,7 +279,9 @@ site: agree the new course ID format, and read its conversion settings (S14) bef
 - Calculated column values could be compared through the REST gradebook API.
 - The nesting rule (S3d, added 2026-11-15) counts an Original content area as level 1 in Ultra, read
   from how demo stores Ultra courses. Confirm it on a conversion: `FL3906_orig` on demo has two folders
-  at level 4.
+  at level 4. The site's limit is 4 whenever `course.structure.max_level_of_nesting` has a row: turning
+  the additional level on writes the row, with the value 3 on both sites checked (2026-12-01; until 0.8.2
+  convscan read that value as the limit).
 - The undeployed-test rule (S5f, added 2026-11-15) relies on Blackboard's help for what the question
   bank loses. A test conversion of a course where a test draws from an undeployed test (on demo:
   `CBU_BUS_535`) would show whether the draws survive.

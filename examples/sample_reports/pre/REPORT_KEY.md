@@ -119,7 +119,7 @@ The reports list these from `system_registry.registry_value`, by `system_registr
 |---|---|---|
 | Blackboard LMS version | `release_number` | |
 | Content takes the release conditions of its folder or learning module | `featureFlags:feature.course.release.condition.inheritance:Tenant` | |
-| Levels of nested content | `course.structure.max_level_of_nesting` | 3 |
+| Levels of nested content | `course.structure.max_level_of_nesting` | 3 (any row means the additional level is on: 4) |
 | Content areas become learning modules | `ultraui.converting.content.areas.to.learning.modules` | |
 | Folder and learning module descriptions become documents | `ultraui.converting.folder.and.learning.module.descriptions.to.documents` | Yes |
 | Undeployed tests become question banks | `ultraui.converting.undeployed.tests.to.question.banks` | No |

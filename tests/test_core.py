@@ -619,3 +619,17 @@ def test_dropped_link_types_named():
     p = _pair(base, {"S3c": []}, labels={"resource/x-bb-toollink": "Tool link"})
     check_content_types(p)
     assert "Known loss: conversion drops tool links" in p.checks[0]["note"]
+
+
+def test_nesting_setting_row_means_four_levels():
+    # Turning on the additional nesting level writes the registry row; its value (3 on both sites
+    # checked, 2026-12-01) isn't the level count. No row = the default 3.
+    from convscan.report import site_settings
+    key = "course.structure.max_level_of_nesting"
+    def shown(rows):
+        return {s["label"]: s["value"] for s in site_settings({"S14": rows})}["Levels of nested content "
+                                                                             "(3 by default, 4 with the additional level)"]
+    other = {"registry_key": "release_number", "registry_value": "4001.7"}
+    assert shown([other]) == "3 (default)"
+    assert shown([other, {"registry_key": key, "registry_value": "3"}]) == "4 (additional level on)"
+    assert "case when count(*) > 0 then 4 else 3 end as max_level" in kit.TEMPLATE.read_text(encoding="utf-8")

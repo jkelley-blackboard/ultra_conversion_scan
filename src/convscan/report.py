@@ -109,6 +109,8 @@ def site_settings(data: dict) -> list[dict]:
     if not have:
         return []
     def show(v, key=None):
+        if key == "course.structure.max_level_of_nesting" and v is not None:
+            return "4 (additional level on)"      # the row's value isn't the level count (see S3d)
         if v is None and key in _SETTING_DEFAULTS:
             return _SETTING_DEFAULTS[key]
         if isinstance(v, str) and v.startswith("{"):   # a feature flag, stored as JSON

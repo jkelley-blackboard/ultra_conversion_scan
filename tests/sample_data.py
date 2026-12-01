@@ -23,7 +23,6 @@ SETTINGS = [
     {"registry_key": "featureFlags:feature.course.release.condition.inheritance:Tenant",
      "registry_value": '{"flagKey":"feature.course.release.condition.inheritance","scope":"Tenant",'
                        '"value":"true","locked":false,"overridden":false}'},
-    {"registry_key": "course.structure.max_level_of_nesting", "registry_value": "3"},
     {"registry_key": "ultraui.converting.content.areas.to.learning.modules", "registry_value": "true"},
     {"registry_key": "ultraui.converting.folder.and.learning.module.descriptions.to.documents", "registry_value": "false"},
     {"registry_key": "ultraui.converting.undeployed.tests.to.question.banks", "registry_value": "true"},

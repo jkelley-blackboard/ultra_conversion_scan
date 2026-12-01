@@ -223,7 +223,7 @@ rules:
     severity: 2
     known: true
     examples: label
-    says: "{n} folder(s) or learning module(s) are nested too deep for this site's {first[max_level]} levels of nested content in Ultra (a learning module, a folder, then content), holding {sums[items_here]} item(s) directly: {examples}. Conversion moves each one up to sit directly in its learning module, with those items, and a folder nested inside another comes out beside it rather than inside it, so the course's structure changes. Every item stays reachable, so this doesn't block learners."
+    says: "{n} folder(s) or learning module(s) are nested too deep for this site's {first[max_level]} levels of nested content in Ultra (counting the learning module as the first), holding {sums[items_here]} item(s) directly: {examples}. Conversion moves each one up to sit directly in its learning module, with those items, and a folder nested inside another comes out beside it rather than inside it, so the course's structure changes. Every item stays reachable, so this doesn't block learners."
     action: Ultra can't hold them at their old depth, so to restore the structure, remove a level above them (for example a content area that only groups others), then move them back; the hand-off report lists where each one landed. Or flatten them in the Original before the conversion.
     # The what-if for the additional nesting level. Turn off with nesting_what_if: false once the
     # site's setting has been decided.
