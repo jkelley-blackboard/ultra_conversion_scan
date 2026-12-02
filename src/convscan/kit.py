@@ -27,6 +27,30 @@ ALL_LEARNERS = ""
 NO_PREVIEW = ("and not exists (select 1 from data_source pv where pv.pk1 = cu.data_src_pk1"
               " and pv.batch_uid = 'BB_STUDENT_PREVIEW')")
 
+# Query changes that change results, by the version that made them. A post-scan compares runs made
+# by different versions (the baseline, the --after run, the run now), and a change between two of
+# them shows up as a difference that isn't in the course: the reports name each one that applies.
+QUERY_CHANGES = (
+    ("0.8.2", {"S3d"}, "any nesting setting row means four levels (S3d)"),
+    ("0.9.1", {"S5e"}, "random-block draws are counted in deployed tests only (S5e)"),
+    ("0.9.2", {"S2b", "S10"}, "SCORM learner records are matched in both registration ID forms (S2b, S10)"),
+    ("0.10.1", {"S2", "S2b", "S4", "S7", "S8b", "S10", "S12"},
+     "Student Preview enrollments are left out of student counts (S2, S2b, S4, S12); their per-learner "
+     "rows are dropped from older runs when compared"),
+    ("0.11.0", {"S8", "S12b"}, "Student Preview enrollments are left out of group members and test exceptions "
+     "(S8, S12b)"),
+)
+
+
+def _version(text) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", str(text or "0"))[:3])
+
+
+def query_changes(older, newer) -> list[str]:
+    """The query changes between two convscan versions (either order), as notes for the reports."""
+    lo, hi = sorted((_version(older), _version(newer)))
+    return [f"{v}: {note}" for v, _, note in QUERY_CHANGES if lo < _version(v) <= hi]
+
 
 def learner_filter(run: dict, data: dict, pairs: list) -> str:
     """The post-scan's filter: in each course, the learners its baseline read, not their state now.

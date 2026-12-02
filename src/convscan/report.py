@@ -8,7 +8,7 @@ import pathlib
 
 import jinja2
 
-from . import __version__, compare, remediation, rules
+from . import __version__, compare, kit, remediation, rules
 from .compare import _one, _rows   # one course's rows, from the batch's rows indexed once by course
 
 
@@ -92,6 +92,7 @@ _SETTINGS = {
         "Folder and learning module descriptions become documents",
     "ultraui.converting.undeployed.tests.to.question.banks": "Undeployed tests become question banks",
 }
+SETTING_KEYS = tuple(_SETTINGS)
 
 
 # What a setting that's never been changed (no registry row) means, as Ultra Experience Management
@@ -121,8 +122,9 @@ def site_settings(data: dict, expected: dict | None = None) -> list[dict]:
         raise SystemExit(f"expected_settings: unknown setting(s) {', '.join(sorted(unknown))}; "
                          f"use one of {', '.join(_SETTINGS)}")
     def show(v, key=None):
-        if key == "course.structure.max_level_of_nesting" and v is not None:
-            return "4 (additional level on)"      # the row's value isn't the level count (see S3d)
+        if key == "course.structure.max_level_of_nesting" and key in have:
+            # Any row means the additional level is on, whatever its value (even empty), as S3d decides.
+            return "4 (additional level on)"
         if v is None and key in _SETTING_DEFAULTS:
             return _SETTING_DEFAULTS[key]
         if isinstance(v, str) and v.startswith("{"):   # a feature flag, stored as JSON
@@ -135,8 +137,9 @@ def site_settings(data: dict, expected: dict | None = None) -> list[dict]:
     for k, label in _SETTINGS.items():
         s = {"key": k, "label": label, "value": show(have.get(k), k), "agreed": None, "ok": True}
         if k in expected:
-            s["agreed"] = str(expected[k])
-            s["ok"] = _first_word(s["value"]) == _first_word(expected[k])
+            want = expected[k]
+            s["agreed"] = ("Yes" if want else "No") if isinstance(want, bool) else str(want)
+            s["ok"] = _first_word(s["value"]) == _first_word(s["agreed"])
         out.append(s)
     return out
 
@@ -186,7 +189,8 @@ def render_pre(run_dir: pathlib.Path, run: dict, data: dict, cfg: dict,
     ran = _ran(run)
     common = {"run": run, "cfg": cfg, "version": __version__,
               "not_checked_by_sql": doc.get("not_checked_by_sql", []), "severity": rules.SEVERITY,
-              "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": None}
+              "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": None,
+              "version_notes": []}
     common["settings_off"] = [s for s in common["settings"] if not s["ok"]]
     written, summary = [], []
     for cid in _course_ids(data):
@@ -215,8 +219,13 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
     out.mkdir(parents=True, exist_ok=True)
     ran_base, ran_post = _ran(base_run), _ran(run)
     prev_run, prev_data = prev or (None, None)
+    # Student Preview accounts' rows are dropped from every run compared: an older run read them, and
+    # the LMS deletes a preview enrollment when Student Preview is exited, so they read as lost.
+    preview = compare.preview_users(data, base, prev_data)
+    base, data, prev_data = (compare.drop_preview(d, preview) for d in (base, data, prev_data))
     common = {"run": run, "base_run": base_run, "cfg": cfg, "version": __version__,
-              "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": prev_run}
+              "settings": site_settings(data, cfg.get("expected_settings")), "prev_run": prev_run,
+              "version_notes": version_notes(run, base_run, prev_run)}
     common["settings_off"] = [s for s in common["settings"] if not s["ok"]]
     written, summary, all_map, all_diffs, all_changes, all_scorm_log = [], [], [], [], [], []
     tracked = load_tracked(cfg.get("tracked_columns"))
@@ -232,13 +241,21 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
                                                students_copied=prev_run.get("students_copied", True))
             checks = remediation.transitions(before, checks)
             rem = remediation.compare_remediation(o, n, prev_data, data, _ran(prev_run), ran_post)
+            if rem.get("recreated"):
+                # A copy made again has new IDs throughout: its records can't be matched to the old copy's,
+                # so they aren't counted as gone (the report says the copy isn't comparable).
+                rem["grades"] = rem["scorm"] = None
             lost = remediation.scorm_lost_check(rem["scorm"])
             if lost:
                 checks.append(lost)
             all_scorm_log += remediation.scorm_log(n, rem["scorm"])
-            idmap = remediation.ids_kept(compare.id_map(o, n, base, prev_data), prev_data, data, n)
+            if rem.get("recreated"):   # the old copy's IDs are all gone: map the Original to the copy now
+                idmap = [{**r, "after_remediation": ""} for r in compare.id_map(o, n, base, data)]
+            else:
+                idmap = remediation.ids_kept(compare.id_map(o, n, base, prev_data), prev_data, data, n)
             rem["ids"] = {k: sum(1 for r in idmap if r["after_remediation"] == k)
-                          for k in ("kept", "column gone", "item gone")}
+                          for k in ("kept", "column gone", "item gone", "added")}
+            rem["ids_added"] = [r for r in idmap if r["after_remediation"] == "added"]
             rem["ids_lost"] = [r for r in idmap if r["after_remediation"] in ("column gone", "item gone")]
             rem["moves"] = {t: sum(1 for c in checks if c["transition"] == t)
                             for t in (remediation.FIXED, remediation.STILL_OPEN, remediation.CHANGED,
@@ -283,6 +300,20 @@ def render_post(run_dir: pathlib.Path, run: dict, data: dict, base_run: dict, ba
     path.write_text(env.get_template("batch_summary.md.j2").render(mode="post", courses=summary, **common),
                     encoding="utf-8")
     return written + [out / "idmap.csv", path, _write_key(env, out, "post", common)]
+
+
+def version_notes(run: dict, base_run: dict, prev_run: dict | None) -> list[dict]:
+    """For each run compared with this one that a different convscan version made, the query changes
+    between them: each can show as a difference that isn't in the course."""
+    out = []
+    for kind, other in (("baseline", base_run), ("as converted (--after)", prev_run)):
+        if other is None:
+            continue
+        changes = kit.query_changes(other.get("convscan"), run.get("convscan"))
+        if changes:
+            out.append({"kind": kind, "name": other.get("name", ""), "version": other.get("convscan") or "unknown",
+                        "now": run.get("convscan") or "unknown", "changes": changes})
+    return out
 
 
 def _write_key(env: jinja2.Environment, out: pathlib.Path, mode: str, common: dict) -> pathlib.Path:

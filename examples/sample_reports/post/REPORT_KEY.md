@@ -194,6 +194,7 @@ Each check runs the same query on the Original (from the pre-conversion scan) an
 | S1 | Course identity and status | `course_main` |
 | S2 | Members by role and state | `course_users` |
 | S2b | Totals for unavailable and disabled students | `course_users`, `gradebook_grade`, `gradebook_main`, `attempt`, SCORM engine tables |
+| S2c | The site's Student Preview accounts, left out of every compare | `users`, `data_source` |
 | S3 | Content counts | `course_contents` |
 | S3b | Every item with its path | `course_contents` |
 | S3c | Content types | `course_contents` |

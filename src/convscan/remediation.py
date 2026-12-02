@@ -18,7 +18,7 @@ its ID (course_contents.pk1, gradebook_main.pk1), so this module matches by ID:
 """
 from __future__ import annotations
 
-from .compare import ACTION, DIFFERENT, EXPECTED, EXPECTED_FIX, SAME, S7_FIELDS, _rows, plain
+from .compare import ACTION, DIFFERENT, EXPECTED, EXPECTED_FIX, SAME, S7_FIELDS, _rows, norm, plain
 
 # Transitions of one hand-off check from the copy as converted to the copy after Remediation.
 FIXED, STILL_OPEN, CHANGED, NO_CHANGE, NEW = ("fixed by remediation", "still open", "changed by remediation",
@@ -192,7 +192,9 @@ def scorm_lost_check(scorm: dict | None) -> dict | None:
     return {"area": "SCORM", "check": "SCORM learner records kept through Remediation",
             "original": scorm["records"], "ultra": scorm["records"] - lost,
             "status": DIFFERENT if lost else SAME, "note": note, "details": [],
-            "before_status": None, "before_ultra": None, "transition": CHANGED if lost else NO_CHANGE}
+            # As converted, every record counted here was there: the check starts from them.
+            "before_status": SAME, "before_ultra": scorm["records"],
+            "transition": CHANGED if lost else NO_CHANGE}
 
 
 def transitions(before: list[dict], after: list[dict]) -> list[dict]:
@@ -281,4 +283,31 @@ def ids_kept(idmap: list[dict], prev: dict, now: dict, n: str) -> list[dict]:
         else:
             r["after_remediation"] = ""
         out.append(r)
+    # Grade columns Remediation created: not in the copy as converted, so not in its ID map. A column
+    # Remediation deleted and made again is a new ID that an outside system needs: where one column
+    # gone and one added share a title (and only one does), the new one takes the gone one's Original ID.
+    before = {r.get("col_pk") for r in _rows(prev, "S4", n)}
+    # Without the as-converted columns (S4 not read), nothing can be told apart as added.
+    added = [c for c in _rows(now, "S4", n) if c.get("col_pk") not in before] if prev.get("S4") else []
+    if added and out:
+        gone = {}
+        for r in out:
+            if r.get("after_remediation") == "column gone":
+                gone.setdefault(norm(r.get("title")), []).append(r)
+        titles = [norm(c.get("title")) for c in added]
+        o, course = out[0].get("orig_course_id", ""), out[0].get("new_course_id", n)
+        for c, t in zip(added, titles):
+            was = gone.get(t, [])
+            replaces = was[0] if len(was) == 1 and titles.count(t) == 1 else None
+            row = dict.fromkeys(out[0].keys(), "")
+            row.update(orig_course_id=o, new_course_id=course, kind="grade column", table="gradebook_main",
+                       orig_pk1=replaces["orig_pk1"] if replaces else "",
+                       orig_course_contents_pk1=replaces["orig_course_contents_pk1"] if replaces else "",
+                       new_pk1=c["col_pk"], title=c.get("title", ""),
+                       new_course_contents_pk1=c.get("content_pk") if c.get("content_pk") is not None else "",
+                       attached_item=plain(c.get("content_title")),
+                       match_status=(f"replaces {replaces['new_pk1']} (made again in Remediation)" if replaces
+                                     else "added in Remediation"),
+                       after_remediation="added")
+            out.append(row)
     return out

@@ -78,6 +78,20 @@ def cmd_pre(a, cfg):
     _render(out, cfg)
 
 
+def _check_after(after_run: dict, after_dir: pathlib.Path, pairs: list, base_dir: pathlib.Path):
+    """The --after run must have scanned the copies this run scans: otherwise every item and column
+    compares with nothing and reads as added in Remediation, in a report that looks valid."""
+    scanned = {tuple(p) for p in after_run.get("pairs") or []}
+    missing = [f"{o} -> {n}" for o, n in pairs if (o, n) not in scanned]
+    if missing:
+        raise SystemExit(f"{after_dir} didn't scan {len(missing)} of these copies ({', '.join(missing[:5])}"
+                         f"{', ...' if len(missing) > 5 else ''}): give the post run of the same copies as "
+                         "converted, or scan only the copies it covers")
+    if after_run.get("baseline") and pathlib.Path(after_run["baseline"]).resolve() != base_dir.resolve():
+        print(f"WARNING: --baseline ({base_dir}) isn't the baseline the --after run used ({after_run['baseline']}); "
+              "the before-and-after checks then compare two different baselines", file=sys.stderr)
+
+
 def cmd_post(a, cfg):
     scope = _scope(a, cfg)
     after_dir = None
@@ -100,6 +114,14 @@ def cmd_post(a, cfg):
     if base_run.get("mode") != "pre":
         raise SystemExit(f"{base_dir} is not a pre-scan run")
     pairs = scope.pairs or [(c, scope.new_id(c)) for c in sorted({r["course_id"] for r in base.get("S1", [])})]
+    if a.after:
+        _check_after(after_run, after_dir, pairs, base_dir)
+    from . import __version__
+    for kind, other in (("baseline", base_run), ("--after", after_run if a.after else None)):
+        changes = kit.query_changes(other.get("convscan"), __version__) if other else []
+        if changes:
+            print(f"NOTE: the {kind} run was made by convscan {other.get('convscan') or 'unknown'}; query changes "
+                  f"since then can show as differences: {'; '.join(changes)}", file=sys.stderr)
     runner = DdaRunner(cfg["statement_timeout_s"], cfg["db"])
     # The reporting database is a read replica. After a large batch of copies it can trail production,
     # and a scan of half-replicated copies reports losses that aren't real.

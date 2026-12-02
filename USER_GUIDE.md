@@ -289,7 +289,14 @@ section:
 - **Release conditions:** each condition added or removed, item by item (matched by ID). Remediation
   shouldn't change conditions unless a rule sets them; an added rule opens an item to more learners.
 - **IDs:** every grade column ID and its item's ID should still exist. Any that went must be updated in
-  outside systems that stored them.
+  outside systems that stored them. Grade columns Remediation created are added to `idmap.csv`; one
+  that replaces a column Remediation deleted (same title) carries that column's Original ID.
+
+`post` refuses an `--after` run that didn't scan the same copies (a run of `TEST-` copies given for
+`ULTRA-` copies, say), and warns when `--baseline` isn't the baseline that run used. When the baseline or the `--after`
+run came from an older convscan whose queries have changed since, each report says which changes lie
+between them, since they can show as differences that aren't in the course. Student Preview accounts'
+rows are dropped from every run compared, older ones included.
 - **Checks before and after:** each check's result as converted and now: fixed by Remediation, still
   open, or changed. A check that matches by title can show an intended rename or move as changed: read
   it with the list of changes.

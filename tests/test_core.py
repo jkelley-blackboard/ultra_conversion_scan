@@ -2,7 +2,7 @@
 from convscan import config, kit, rules
 from convscan.scope import Scope
 
-EXPECTED = ["S0", "S1", "S2", "S2b", "S3", "S3c", "S3b", "S3d", "S3e", "S4", "S5b", "S5c", "S5d", "S5e", "S5f", "S6", "S7",
+EXPECTED = ["S0", "S1", "S2", "S2b", "S2c", "S3", "S3c", "S3b", "S3d", "S3e", "S4", "S5b", "S5c", "S5d", "S5e", "S5f", "S6", "S7",
             "S8", "S8b", "S9", "S10", "S11", "S11b", "S12", "S12b", "S13", "S14", "M2"]
 
 
@@ -658,7 +658,9 @@ def test_student_preview_enrollments_left_out():
 def test_block_draws_count_deployed_tests_only():
     # An undeployed test is never taken; conversion can drop one made only of random blocks.
     sql = dict(kit.statements(kit.load_template(), "select 1", "-7777"))["S5e"]
-    assert "join (select distinct ca.qti_asi_data_pk1 from course_assessment ca) dep" in sql
+    # An exists per test, not a join to a distinct list of every deployed test on the site (0.11.0).
+    assert "where exists (select 1 from course_assessment ca where ca.qti_asi_data_pk1 = a.asmt_pk)" in sql
+    assert "select distinct ca.qti_asi_data_pk1" not in sql
 
 
 def test_nesting_what_if_not_shown_at_four_levels():
@@ -779,3 +781,140 @@ def test_scorm_records_lost_in_remediation_are_flagged_and_logged():
     assert set(log[0]) == set(remediation.SCORM_LOG_COLUMNS)
     kept = remediation.records_unchanged([rec(1, "a")], [rec(1, "a")], key, fields)
     assert remediation.scorm_lost_check(kept)["status"] == remediation.SAME and not remediation.scorm_log("N", kept)
+    assert check["before_status"] == remediation.SAME and check["before_ultra"] == 3   # not shown as "new"
+
+
+# --- 0.11.0 review fixes -------------------------------------------------------------------
+
+def _s7(cid, user, col, **kw):
+    row = {"course_id": cid, "users_pk1": user, "col_pk": col, "score_provider_handle": "resource/x-bb-assessment",
+           "attempts": 1, "submitted": 1, "open": 0, "needs_grading": 0, "highest_attempt_score": 5,
+           "manual_score": None, "exempt_ind": "N"}
+    row.update(kw)
+    return row
+
+
+def test_work_graded_after_the_prescan_isnt_lost():
+    from convscan.compare import ACTION, EXPECTED, check_work_in_progress
+    base = {"S7": [_s7("C1", 1, 10, needs_grading=12)]}
+    copy = [_s7("U-C1", 1, 20, needs_grading=7)]
+    p = _pair(base, {"S7": copy, "S7_now": [_s7("C1", 1, 10, needs_grading=7)]})
+    check_work_in_progress(p)
+    assert _status(p, "Submissions waiting for grading")["status"] == EXPECTED
+    p = _pair(base, {"S7": copy})                                    # --no-reread: can't tell
+    check_work_in_progress(p)
+    assert _status(p, "Submissions waiting for grading")["status"] == ACTION
+    p = _pair(base, {"S7": copy, "S7_now": [_s7("C1", 1, 10, needs_grading=12)]})
+    check_work_in_progress(p)
+    assert _status(p, "Submissions waiting for grading")["status"] == ACTION
+
+
+def test_learner_who_left_the_original_isnt_lost_progress():
+    from convscan.compare import ACTION, EXPECTED, check_learner_records
+    m2 = {"orig_course_id": "C1", "orig_col_pk": 10, "new_col_pk": 20, "match_status": "matched"}
+    base = {"S7": [_s7("C1", 1, 10), _s7("C1", 2, 10)]}
+    post = {"S7": [_s7("U-C1", 1, 20)], "S7_now": [_s7("C1", 1, 10)], "M2": [m2]}
+    p = _pair(base, post)
+    check_learner_records(p)
+    c = _status(p, "Grade and attempt records matching")
+    assert c["status"] == EXPECTED and "no longer enrolled" in c["note"] and c["ultra"] == 1
+    post["S7_now"] = [_s7("C1", 1, 10), _s7("C1", 2, 10)]              # still in the Original: lost
+    p = _pair(base, post)
+    check_learner_records(p)
+    assert _status(p, "Grade and attempt records matching")["status"] == ACTION
+
+
+def test_student_preview_rows_dropped_from_older_runs():
+    from convscan import compare
+    old = {"S7": [_s7("C1", 1, 10), _s7("C1", 99, 10)], "S10": [{"course_id": "C1", "users_pk1": 99}],
+           "S2": [{"course_id": "C1", "students": 2}]}
+    new = {"S2c": [{"users_pk1": 99}], "S7_now": [_s7("C1", 99, 10)]}
+    preview = compare.preview_users(new, old)
+    assert preview == {"99"}
+    kept = compare.drop_preview(old, preview)
+    assert [r["users_pk1"] for r in kept["S7"]] == [1] and kept["S10"] == [] and kept["S2"] == old["S2"]
+    assert compare.drop_preview(new, preview)["S7_now"] == [] and old["S7"][1]["users_pk1"] == 99   # copies
+
+
+def test_query_changes_between_versions():
+    assert kit.query_changes("0.10.1", "0.10.1") == []
+    notes = kit.query_changes("0.10.0", "0.11.0")
+    assert len(notes) == 2 and notes[0].startswith("0.10.1:") and kit.query_changes("0.11.0", "0.10.0") == notes
+    assert len(kit.query_changes(None, "0.11.0")) == len(kit.QUERY_CHANGES)    # a run that recorded none
+    from convscan.report import version_notes
+    assert version_notes({"convscan": "0.11.0"}, {"convscan": "0.11.0", "name": "b"}, None) == []
+    v = version_notes({"convscan": "0.11.0"}, {"convscan": "0.10.0", "name": "b"}, {"convscan": "0.9.0", "name": "a"})
+    assert [x["kind"] for x in v] == ["baseline", "as converted (--after)"] and len(v[1]["changes"]) == 4
+
+
+def test_after_run_must_cover_the_copies(tmp_path):
+    import pytest
+    from convscan.cli import _check_after
+    run = {"pairs": [["DEMO101", "TEST-DEMO101"]], "baseline": str(tmp_path)}
+    _check_after(run, tmp_path, [("DEMO101", "TEST-DEMO101")], tmp_path)
+    with pytest.raises(SystemExit, match="didn't scan 1 of these copies"):
+        _check_after(run, tmp_path, [("DEMO101", "ULTRA-DEMO101")], tmp_path)
+
+
+def test_moved_item_condition_isnt_added():
+    from convscan.compare import SAME, check_conditions_added
+    cond = lambda cid, parent: {"course_id": cid, "item_title": "Folder A", "parent_title": parent,
+                                "rule_title": "R1", "crit_type": "GRADE_RANGE", "gate_column_title": "Quiz"}
+    p = _pair({"S9": [cond("C1", "Deep folder")]}, {"S9": [cond("U-C1", "Module 1")]})
+    check_conditions_added(p)
+    assert _status(p, "Conditions added in Ultra")["status"] == SAME
+    # A rule copied onto a second same-named item, while the first keeps its own, still counts as added.
+    p = _pair({"S9": [cond("C1", "Case A")]}, {"S9": [cond("U-C1", "Case A"), cond("U-C1", "Case B")]})
+    check_conditions_added(p)
+    assert _status(p, "Conditions added in Ultra")["ultra"] == 1
+
+
+def test_columns_made_in_remediation_are_in_the_id_map():
+    from convscan.remediation import ids_kept
+    idmap = [{"orig_course_id": "O", "new_course_id": "N", "kind": "grade column", "orig_pk1": 1, "new_pk1": 9,
+              "title": "Unit 1", "orig_course_contents_pk1": 3, "new_course_contents_pk1": ""},
+             {"orig_course_id": "O", "new_course_id": "N", "kind": "grade column", "orig_pk1": 2, "new_pk1": 8,
+              "title": "Unit 2", "orig_course_contents_pk1": 4, "new_course_contents_pk1": ""}]
+    prev = {"S4": [{"course_id": "N", "col_pk": 9}, {"course_id": "N", "col_pk": 8}], "S3b": []}
+    now = {"S4": [{"course_id": "N", "col_pk": 9, "title": "Unit 1"}, {"course_id": "N", "col_pk": 30, "title": "Unit 2"},
+                  {"course_id": "N", "col_pk": 31, "title": "Bonus"}], "S3b": []}
+    out = ids_kept(idmap, prev, now, "N")
+    added = {r["new_pk1"]: r for r in out if r["after_remediation"] == "added"}
+    assert added[30]["orig_pk1"] == 2 and "replaces 8" in added[30]["match_status"]
+    assert added[31]["orig_pk1"] == "" and added[31]["match_status"] == "added in Remediation"
+
+
+def test_expected_settings_yes_no_and_names_checked_at_load(tmp_path):
+    import pytest
+    from convscan.report import site_settings
+    key = "ultraui.converting.undeployed.tests.to.question.banks"
+    cfg_file = tmp_path / "c.yaml"
+    cfg_file.write_text(f"expected_settings:\n  {key}: Yes\n  course.structure.max_level_of_nesting: 4\n",
+                        encoding="utf-8")
+    cfg = config.load(str(cfg_file))
+    assert cfg["expected_settings"] == {key: "Yes", "course.structure.max_level_of_nesting": "4"}
+    data = {"S14": [{"registry_key": key, "registry_value": "true"},
+                    {"registry_key": "course.structure.max_level_of_nesting", "registry_value": None}]}
+    shown = {s["key"]: s for s in site_settings(data, {key: True, "course.structure.max_level_of_nesting": 4})}
+    assert shown[key]["ok"] and shown["course.structure.max_level_of_nesting"]["value"].startswith("4")
+    assert shown["course.structure.max_level_of_nesting"]["ok"]       # an empty row still means 4 levels
+    cfg_file.write_text("expected_settings:\n  no.such.key: Yes\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="unknown setting"):
+        config.load(str(cfg_file))
+
+
+def test_copy_still_running_isnt_needs_action():
+    from convscan.compare import NOT_CHECKED, check_copy_task
+    task = {"course_id": "U-C1", "task_type": "BulkCopyAndConvertOperation", "status": "R", "status_label": "running",
+            "start_date": "2026-12-02T09:53:05"}
+    p = _pair({}, {"S13": [task]})
+    check_copy_task(p)
+    c = _status(p, "Copy and convert task")
+    assert c["status"] == NOT_CHECKED and "still being made" in c["note"]
+
+
+def test_preview_filter_in_group_members_and_exceptions():
+    stmts = dict(kit.statements(kit.load_template(), "select 1", "-7777"))
+    for label in ("S8", "S12b"):
+        assert "pv.batch_uid = 'BB_STUDENT_PREVIEW'" in stmts[label], label
+    assert "BB_STUDENT_PREVIEW" in stmts["S2c"] and "{SCOPE}" not in stmts["S2c"]

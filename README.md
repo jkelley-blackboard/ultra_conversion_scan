@@ -102,6 +102,7 @@ a row per learner and are the large ones. S7, S8b and S10 read only students in 
 | S1 | Course identity (course ID, primary key, external ID `batch_uid`), availability, language pack, and whether the new ID is free |
 | S2 | Members: staff, students in progress, completed and disabled, recent access |
 | S2b | Totals for unavailable and disabled students: learners, grade records, attempts, SCORM records |
+| S2c | The site's Student Preview accounts (`users_pk1` only), whose rows every compare drops |
 | S3 | Content counts: tests, assignments, SCORM, discussions, LTI, hidden and dated items, Content Collection links |
 | S3c | Every content type in the course, with how many items of each are hidden |
 | S3b | Every item with its folder path, availability and depth |
@@ -168,8 +169,9 @@ peer assessments; File Upload, Opinion Scale, Ordering and Quiz Bowl questions).
 **Student Preview accounts are left out everywhere.** An instructor's Student Preview account is enrolled
 as a student (its enrollment's data source is `BB_STUDENT_PREVIEW`), and the LMS deletes that enrollment
 when someone exits or resets Student Preview. Counted as a learner, it made copies look as if they had
-lost a student and that student's grades. S2, S2b, S4, S7, S8b, S10 and S12 skip these enrollments
-(`kit.NO_PREVIEW`).
+lost a student and that student's grades. S2, S2b, S4, S7, S8, S8b, S10, S12 and S12b skip these
+enrollments (`kit.NO_PREVIEW`), and S2c lists the site's preview accounts so the compare drops their
+rows from older runs too (`compare.drop_preview`).
 
 ## Writing rules
 
@@ -385,6 +387,36 @@ prints it, so a report can be traced to the code that made it. Each release is t
 | The reports and `idmap.csv` are stable enough for others to build on | 1.0.0 |
 
 Bump the version in the commit that makes the change, rebuild the sample reports, and add a line below.
+
+### 0.11.0 (2026-12-02)
+
+Fixes from a review of 0.8.0 to 0.10.1, for accuracy and speed:
+
+- **S5e no longer reads the whole site's tests.** The deployed-test filter added in 0.9.1 joined a
+  distinct list of every deployed test on the site, on every run; it's now an `exists` per test.
+- **Learner activity after the pre-scan isn't lost progress.** Fewer attempts in progress or waiting for
+  grading than at the pre-scan is Expected when the copy matches the Original as re-read now (an
+  instructor graded them), and Needs action only when the copy has fewer than both.
+- **A learner who left the Original isn't lost progress.** Their records, gone from the Original and the
+  copy alike, count as an enrollment change (Expected), not as missing grades.
+- **Runs from different versions are flagged.** `kit.QUERY_CHANGES` lists the query changes that change
+  results; each report names those between the baseline or `--after` run and this one.
+- **Student Preview rows are dropped from older runs.** S2c lists the site's preview accounts (24 on a
+  large production site, 60 ms); S8 group members and S12b exceptions leave them out too.
+- **`post --after` checks its run covers the same copies,** and refuses if not. It warns when
+  `--baseline` differs from the baseline that run used.
+- **Columns made in Remediation are in `idmap.csv`,** marked added; one replacing a deleted column of the
+  same title carries the Original ID.
+- **A moved item's release conditions aren't "added in Ultra".** A condition missing under one parent and
+  extra under another pairs off, as "Conditions carried over exactly" already treated it.
+- **A copy still being made isn't a loss.** A copy and convert task still running (status `R`, or `I`)
+  is Not checked, with a note to scan again when it completes, instead of Needs action with a blank note.
+- **A copy made again isn't compared record by record.** Its grade, attempt and SCORM records can't be
+  matched to the old copy's, so they're no longer counted as gone in Remediation, and its ID map comes
+  from the copy now.
+- **Smaller fixes:** an unquoted `Yes` or `No` in `expected_settings` is no longer read as a boolean, and
+  unknown setting names stop the run when the config loads; an empty nesting setting row shows 4 levels,
+  as S3d counts it; the SCORM Remediation check no longer shows "new" as converted.
 
 ### 0.10.1 (2026-12-02)
 

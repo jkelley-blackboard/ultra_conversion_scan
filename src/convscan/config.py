@@ -100,6 +100,15 @@ def load(path: str | None) -> dict:
             continue
         p = pathlib.Path(str(cfg[key])).expanduser()
         cfg[key] = p if p.is_absolute() else base / p
+    if cfg["expected_settings"]:
+        from .report import SETTING_KEYS     # here, not at the top: report imports this module's users
+        unknown = set(cfg["expected_settings"]) - set(SETTING_KEYS)
+        if unknown:   # checked now, not when the reports are written after the whole scan
+            raise SystemExit(f"{path}: expected_settings: unknown setting(s) {', '.join(sorted(unknown))}; "
+                             f"use one of {', '.join(SETTING_KEYS)}")
+        # YAML reads an unquoted Yes or No as true or false, and 4 as a number: back to what the reports show.
+        cfg["expected_settings"] = {k: ("Yes" if v else "No") if isinstance(v, bool) else str(v)
+                                    for k, v in cfg["expected_settings"].items()}
     cfg["rules"] = pathlib.Path(cfg["rules"]) if cfg["rules"] else PACKAGE / "rules" / "default.yaml"
     cfg["templates"] = pathlib.Path(cfg["templates"]) if cfg["templates"] else PACKAGE / "templates"
     return cfg

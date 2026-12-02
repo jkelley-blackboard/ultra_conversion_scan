@@ -10,6 +10,9 @@
 {% if rem %}
 > **After Remediation.** This scan also compares the copy now with the copy as converted (post run {{ prev_run.name }}, {{ prev_run.finished | stamp }}), matching items and grade columns by ID, so a renamed or moved item is one item, not one lost and one added. See "Remediation" below.
 {% endif %}
+{% for v in version_notes %}
+> **Compared with a run from another convscan version.** The {{ v.kind }} run {{ v.name }} was made by convscan {{ v.version }}, this one by {{ v.now }}. These query changes lie between them, and each can show as a difference that isn't in the course: {{ v.changes | join("; ") }}.
+{% endfor %}
 {% if run.replica_lag is defined %}
 > Reporting database at the time of the scan: {{ run.replica_lag.note }}.{% if run.replica_lag.lag_s is none %} Check that the copy looks complete before relying on any losses below.{% elif run.replica_lag.lag_s > cfg.max_replica_lag_s %} The scan ran anyway, so losses below may be changes not yet copied to it: scan again before acting on them.{% endif %}
 
@@ -110,6 +113,16 @@ No condition was added or removed, item by item.
 {% endfor %}
 {% else %} None was lost.{% endif %}
 
+{% if rem.ids_added %}
+Remediation created {{ rem.ids_added | length }} grade column(s), listed in `idmap.csv` (After Remediation: added). Where one replaces a column it deleted, it carries that column's Original ID:
+
+| `orig_pk1` | `new_pk1` | `title` | `match_status` |
+|---|---|---|---|
+{% for r in rem.ids_added %}
+| {{ r.orig_pk1 }} | {{ r.new_pk1 }} | {{ r.title | replace("|", "/") }} | {{ r.match_status }} |
+{% endfor %}
+
+{% endif %}
 
 ### Checks before and after
 

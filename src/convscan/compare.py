@@ -102,6 +102,27 @@ def _rows(data, label, cid):
     return _group(rows, "course_id").get(cid, []) if rows else []
 
 
+PER_LEARNER = ("S7", "S8b", "S10", "S12b")
+
+
+def preview_users(*runs) -> set[str]:
+    """The Student Preview accounts (S2c) any of these runs found, as users_pk1 text."""
+    return {str(r["users_pk1"]) for d in runs if d for r in d.get("S2c", [])}
+
+
+def drop_preview(data: dict | None, preview: set[str]) -> dict | None:
+    """A run's data without the preview accounts' per-learner rows (and their re-reads). Runs from
+    0.10.1 on don't read them; older runs did, and comparing the two showed them as lost."""
+    if not data or not preview:
+        return data
+    out = dict(data)
+    for label in PER_LEARNER:
+        for key in (label, f"{label}_now"):
+            if key in out:
+                out[key] = [r for r in out[key] if str(r.get("users_pk1")) not in preview]
+    return out
+
+
 def _children(tree: list) -> dict | None:
     """A content tree's rows by parent (parent_pk -> direct children), or None for runs saved before
     S3b had parent IDs."""
@@ -206,6 +227,11 @@ def check_copy_task(p: Pair):
     if not t:
         p.add("Course", "Copy and convert task", "", "not found", NOT_CHECKED,
               "No bulk copy and convert task names this course (copied another way?).")
+    elif t.get("status") in ("I", "R"):
+        # Still copying: learners' records are copied last, so the copy looks as if it had lost them.
+        p.add("Course", "Copy and convert task", "", t.get("status_label"), NOT_CHECKED,
+              f"Started {str(t.get('start_date') or '')[:16]} and not finished: the copy is still being made, "
+              "so anything below can be incomplete. Scan it again when the task completes (convscan tasks --wait).")
     else:
         msg = (t.get("results_text") or "").replace("copy|copy.msg.clone.operation.success", "succeeded")
         p.add("Course", "Copy and convert task", "", t.get("status_label"),
@@ -758,14 +784,20 @@ def check_conditions_added(p: Pair):
     extra, missing = nk - ok, ok - nk
     # A condition that only lost its groups (or, copied without students, its named learners) is reported
     # by "Conditions carried over exactly"; pair it off here so it isn't counted again as added.
+    # A condition whose item conversion moved (out of a folder nested too deep, say) has a new parent but
+    # is the same condition: "Conditions carried over exactly" matches it without the parent, so pair it
+    # off too. Only a missing condition can absorb an extra one, so a rule copied onto a second
+    # same-named item, while the first keeps its own, still counts as added.
     def bare(k):
         return k[:2] + _sig_without(k[2:], groups=True, users=not p.students_copied)
-    pool = Counter(bare(k) for k in missing.elements())
-    for k in list(extra.elements()):
-        if pool[bare(k)] > 0:
-            pool[bare(k)] -= 1
-            extra[k] -= 1
-    extra = +extra
+    for shape in (bare, lambda k: k[1:], lambda k: bare(k)[1:]):
+        pool = Counter(shape(k) for k in missing.elements())
+        for k in list(extra.elements()):
+            if pool[shape(k)] > 0:
+                pool[shape(k)] -= 1
+                extra[k] -= 1
+                missing[next(m for m in missing if missing[m] > 0 and shape(m) == shape(k))] -= 1
+        extra, missing = +extra, +missing
     if not extra:
         p.add("Release conditions", "Conditions added in Ultra", 0, 0, SAME,
               "Every condition in the copy is in the Original, as many times.")
@@ -881,14 +913,24 @@ def check_work_in_progress(p: Pair):
         note = f"Original: {od}. Ultra: {nd}." if (ov or nv) else ""
         if ov == nv and od != nd:
             note += " (Assignments convert to Ultra assessments, so the split by type changes.)"
-        # Fewer in the copy is lost progress (which can gate completion); more is a difference to check.
-        if nv < ov:
+        # Learners keep working after the pre-scan (an instructor grades, a learner submits): a copy
+        # that matches the Original as re-read now has lost nothing.
+        wv = wip(p.now("S7"), fld)[0] if "S7_now" in p.ran_post else None
+        if ov != nv and wv is not None and nv == wv:
+            p.add("Grades and attempts", label, ov, nv, EXPECTED,
+                  f"{note} Matches the Original now ({wv}): changed after the pre-scan.".strip())
+            continue
+        # Fewer in the copy than in the Original, then and now, is lost progress (which can gate
+        # completion); more is a difference to check.
+        fewer = nv < ov and (wv is None or nv < wv)
+        if fewer:
             note += (" Fewer in Ultra: work in progress and waiting for grading is learners' progress, and can"
                      " gate completion: find out why before release.")
-        elif nv > ov:
-            note += " More in Ultra: check which attempts were added."
+        elif nv != ov:
+            note += (" More in Ultra: check which attempts were added." if nv > ov else
+                     f" Fewer than at the pre-scan but not fewer than the Original now ({wv}): check them.")
         p.add("Grades and attempts", label, ov, nv,
-              SAME if ov == nv else (ACTION if nv < ov else DIFFERENT), note.strip())
+              SAME if ov == nv else (ACTION if fewer else DIFFERENT), note.strip())
 
 
 def check_learner_records(p: Pair):
@@ -902,10 +944,18 @@ def check_learner_records(p: Pair):
     cmap = column_map(p.post, p.o)
     new_rows = {(r["users_pk1"], r["col_pk"]): r for r in p.copy("S7")}
     now_rows = {(r["users_pk1"], r["col_pk"]): r for r in p.now("S7")}
-    compared = differing = missing = unmapped = since = 0
+    # Learners no longer in the Original (unenrolled or disabled after the pre-scan) and not in the copy
+    # either: an enrollment change, not lost progress. Known only when the Original was re-read.
+    reread = "S7_now" in p.ran_post
+    gone_learners = ({r["users_pk1"] for r in p.orig("S7")} - {r["users_pk1"] for r in p.now("S7")}
+                     - {r["users_pk1"] for r in p.copy("S7")}) if reread else set()
+    compared = differing = missing = unmapped = since = left = 0
     learners = set()
     for r in p.orig("S7"):
         compared += 1
+        if r["users_pk1"] in gone_learners:
+            left += 1
+            continue
         m = cmap.get(r["col_pk"])
         new_col = m.get("new_col_pk") if m else None
         if new_col in (None, ""):   # the column itself isn't matched yet: an ID map problem, not lost data
@@ -944,9 +994,13 @@ def check_learner_records(p: Pair):
                     "resolve those columns, then re-run.")
     if since:
         note.append(f"{since} changed after the pre-scan (learner activity) and match the Original now.")
+    if left:
+        note.append(f"{left} belong to {len(gone_learners)} learner(s) no longer enrolled (or now disabled) in "
+                    "the Original or the copy: an enrollment change after the pre-scan, not lost progress.")
     p.add("Grades and attempts", "Grade and attempt records matching", compared,
-          compared - differing - missing - unmapped,
-          ACTION if missing else (DIFFERENT if (differing or unmapped) else SAME), " ".join(note))
+          compared - differing - missing - unmapped - left,
+          ACTION if missing else (DIFFERENT if (differing or unmapped) else (EXPECTED if left else SAME)),
+          " ".join(note))
 
 
 def _left_in_original(p: Pair, label: str, area: str, check: str, what: str) -> bool:

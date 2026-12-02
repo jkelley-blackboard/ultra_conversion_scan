@@ -27,8 +27,10 @@
 --     aliased cu.
 --   * The NO_PREVIEW placeholder leaves out Student Preview enrollments (data source
 --     BB_STUDENT_PREVIEW) in every query that counts or reads students: S2, S2b, S4 grade rows,
---     S7, S8b, S10 and S12 open attempts. The LMS deletes a preview enrollment when Student
---     Preview is exited or reset, so counting it made a copy look as if it had lost a learner.
+--     S7, S8 group members, S8b, S10, S12 open attempts and S12b exceptions (S11 counts everyone
+--     who posted, staff too, so it isn't filtered). The LMS deletes a preview enrollment when
+--     Student Preview is exited or reset, so counting it made a copy look as if it had lost a
+--     learner. S2c lists the preview accounts, so older runs' rows can be filtered too.
 --     It also always follows a course_users join aliased cu.
 --   * S7, S8b, S10 and S12b return one row per learner (per item) and are the large ones.
 --     Time of day doesn't matter: DDA is a read replica, so scans put no load on production.
@@ -65,7 +67,7 @@ with need(t, c) as (values
  ('course_main','course_id'),('course_main','batch_uid'),('course_main','ultra_status'),('course_main','available_ind'),('course_main','row_status'),
  ('course_main','locale'),('course_main','is_locale_enforced'),('locales','locale'),('locales','is_editable'),
  ('course_users','role'),('course_users','available_ind'),('course_users','last_access_date'),('course_users','row_status'),
- ('course_users','data_src_pk1'),('data_source','batch_uid'),
+ ('course_users','data_src_pk1'),('data_source','batch_uid'),('data_source','pk1'),('users','data_src_pk1'),
  ('course_contents','cnthndlr_handle'),('course_contents','available_ind'),('course_contents','main_data'),('course_contents','web_url'),
  ('course_contents','parent_pk1'),('course_contents','position'),('course_contents_files','course_contents_pk1'),
  ('gradebook_main','calculated_ind'),('gradebook_main','visible_ind'),('gradebook_main','visible_in_book_ind'),('gradebook_main','deleted_ind'),
@@ -199,6 +201,15 @@ left join g  on g.cu_pk = m.cu_pk
 left join sc on sc.cu_pk = m.cu_pk
 group by m.course_id, m.state
 order by m.course_id, m.state;
+
+-- S2c. Student Preview accounts on the whole site (a few dozen; users_pk1 only). Not scoped: the LMS
+--      deletes a preview enrollment when Student Preview is exited, so the account can be gone from
+--      a course and still be in an older run's rows. convscan drops these learners' rows from every
+--      run it compares, including runs made before 0.10.1 left preview enrollments out.
+select u.pk1 as users_pk1
+from users u
+join data_source ds on ds.pk1 = u.data_src_pk1 and ds.batch_uid = 'BB_STUDENT_PREVIEW'
+order by u.pk1;
 
 
 -- ===========================================================================
@@ -607,10 +618,12 @@ draws as (
   select a.course_id, count(*) as n
   from a
   join qti_asi_data sec on sec.parent_pk1 = a.asmt_pk
-  -- deployed tests only
-  join (select distinct ca.qti_asi_data_pk1 from course_assessment ca) dep on dep.qti_asi_data_pk1 = a.asmt_pk
   join qti_asi_data blk on blk.parent_pk1 = sec.pk1
   join qti_block_mapping m on m.question_block_pk1 = blk.pk1
+  -- deployed tests only. An exists, not a join to a distinct list of every deployed test on the
+  -- site: PostgreSQL can't push the test into that list, so it read the whole site's
+  -- course_assessment table on every run (0.9.1 to 0.10.1).
+  where exists (select 1 from course_assessment ca where ca.qti_asi_data_pk1 = a.asmt_pk)
   group by a.course_id)
 select a.course_id,
   count(*) filter (where a.atype = 1)                as tests,
@@ -736,6 +749,7 @@ grp as (
 mem as (
   select gu.groups_pk1, count(*) as n
   from grp join group_users gu on gu.groups_pk1 = grp.pk1
+  join course_users cu on cu.pk1 = gu.course_users_pk1 {NO_PREVIEW}
   group by gu.groups_pk1),
 crit as (
   select cg.groups_pk1, count(*) as n
@@ -960,6 +974,7 @@ join user_test_option o   on o.course_assessment_pk1 = ca.pk1
 left join gradebook_main gm on gm.qti_asi_data_pk1 = ca.qti_asi_data_pk1 and coalesce(gm.deleted_ind, 'N') = 'N'
 left join course_users cu on cu.pk1 = o.course_users_pk1
 left join groups g        on g.pk1 = o.groups_pk1
+where true {NO_PREVIEW}     -- a group exception has no cu row, and is kept
 order by s.course_id, gm.title, applies_to, g.group_name, cu.users_pk1;
 
 
@@ -996,7 +1011,8 @@ ids as (
   select s.course_id, c.pk1
   from scope s join copy_tasks c on s.course_id = split_part(c.subject, ',', 2))
 select ids.course_id, t.pk1 as task_pk, t.task_type, t.status,
-  case t.status when 'C' then 'complete' when 'E' then 'error' when 'I' then 'in progress' else t.status end as status_label,
+  case t.status when 'C' then 'complete' when 'E' then 'error' when 'I' then 'in progress'
+                when 'R' then 'running' else t.status end as status_label,     -- R: seen 2026-12-02
   t.dtcreated, t.start_date, t.end_date,
   extract(epoch from (t.end_date - t.start_date))::int as seconds,
   t.progress, regexp_replace(t.title, '^[^|]*\|[^|]*\|', '') as task_subject, left(t.results, 400) as results_text,
