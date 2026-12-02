@@ -25,6 +25,11 @@
 --   * The LEARNERS placeholder narrows S7, S8b and S10 to the learners read one by one
 --     (students in progress by default; see S7). It always follows a course_users join
 --     aliased cu.
+--   * The NO_PREVIEW placeholder leaves out Student Preview enrollments (data source
+--     BB_STUDENT_PREVIEW) in every query that counts or reads students: S2, S2b, S4 grade rows,
+--     S7, S8b, S10 and S12 open attempts. The LMS deletes a preview enrollment when Student
+--     Preview is exited or reset, so counting it made a copy look as if it had lost a learner.
+--     It also always follows a course_users join aliased cu.
 --   * S7, S8b, S10 and S12b return one row per learner (per item) and are the large ones.
 --     Time of day doesn't matter: DDA is a read replica, so scans put no load on production.
 --   * The replica lags production by a few minutes at most: wait a few minutes after a
@@ -60,6 +65,7 @@ with need(t, c) as (values
  ('course_main','course_id'),('course_main','batch_uid'),('course_main','ultra_status'),('course_main','available_ind'),('course_main','row_status'),
  ('course_main','locale'),('course_main','is_locale_enforced'),('locales','locale'),('locales','is_editable'),
  ('course_users','role'),('course_users','available_ind'),('course_users','last_access_date'),('course_users','row_status'),
+ ('course_users','data_src_pk1'),('data_source','batch_uid'),
  ('course_contents','cnthndlr_handle'),('course_contents','available_ind'),('course_contents','main_data'),('course_contents','web_url'),
  ('course_contents','parent_pk1'),('course_contents','position'),('course_contents_files','course_contents_pk1'),
  ('gradebook_main','calculated_ind'),('gradebook_main','visible_ind'),('gradebook_main','visible_in_book_ind'),('gradebook_main','deleted_ind'),
@@ -141,7 +147,7 @@ select s.course_id,
   count(*) filter (where cu.row_status = 0 and cu.role = 'S' and cu.available_ind = 'Y'
                      and cu.last_access_date is null)                               as ip_never
 from scope s
-left join course_users cu on cu.crsmain_pk1 = s.crs_pk
+left join course_users cu on cu.crsmain_pk1 = s.crs_pk {NO_PREVIEW}
 group by s.course_id
 order by members desc;
 
@@ -157,7 +163,7 @@ m as (
          case when cu.row_status <> 0 then 'disabled' else 'unavailable' end as state
   from scope s
   join course_users cu on cu.crsmain_pk1 = s.crs_pk and cu.role = 'S'
-                      and (cu.row_status <> 0 or cu.available_ind = 'N')),
+                      and (cu.row_status <> 0 or cu.available_ind = 'N') {NO_PREVIEW}),
 g as (
   select m.cu_pk, count(distinct gg.pk1) as grade_rows, count(a.pk1) as attempts,
          count(a.pk1) filter (where a.status in (3, 4, 8)) as open,
@@ -364,6 +370,7 @@ grades as (
   from scope s
   join gradebook_main gm  on gm.crsmain_pk1 = s.crs_pk and coalesce(gm.deleted_ind, 'N') = 'N'
   join gradebook_grade gg on gg.gradebook_main_pk1 = gm.pk1
+  join course_users cu    on cu.pk1 = gg.course_users_pk1 {NO_PREVIEW}
   group by gg.gradebook_main_pk1),
 reach as (                                   -- one walk down each course's content tree
   select cc.pk1, cc.available_ind <> 'N' as reachable
@@ -694,7 +701,7 @@ gr as (
          gm.score_provider_handle, gg.pk1 as gg_pk, gg.status as grade_status, gg.manual_score,
          gg.exempt_ind, gg.last_attempt_pk1, gg.highest_attempt_pk1, gg.last_attempt_date
   from scope s
-  join course_users cu    on cu.crsmain_pk1 = s.crs_pk and cu.role = 'S' and cu.row_status = 0 {LEARNERS}
+  join course_users cu    on cu.crsmain_pk1 = s.crs_pk and cu.role = 'S' and cu.row_status = 0 {LEARNERS} {NO_PREVIEW}
   join gradebook_main gm  on gm.crsmain_pk1 = s.crs_pk and coalesce(gm.calculated_ind, 'N') = 'N'
                          and coalesce(gm.deleted_ind, 'N') = 'N'
   join gradebook_grade gg on gg.gradebook_main_pk1 = gm.pk1 and gg.course_users_pk1 = cu.pk1)
@@ -755,7 +762,7 @@ select s.course_id, cu.users_pk1, g.group_name
 from scope s
 join groups g        on g.crsmain_pk1 = s.crs_pk
 join group_users gu  on gu.groups_pk1 = g.pk1
-join course_users cu on cu.pk1 = gu.course_users_pk1 and cu.row_status = 0 {LEARNERS}
+join course_users cu on cu.pk1 = gu.course_users_pk1 and cu.row_status = 0 {LEARNERS} {NO_PREVIEW}
 order by s.course_id, g.group_name, cu.users_pk1;
 
 
@@ -833,7 +840,7 @@ reg as (
   join scormregistration r on r.scorm_package_id = pkg.scorm_package_id
   join course_users cu     on cu.crsmain_pk1 = pkg.crs_pk
                           and substring(split_part(r.api_registration_id, '-', 2) from '^_?([0-9]+)')::bigint = cu.users_pk1
-                          and cu.role = 'S' and cu.row_status = 0 {LEARNERS}),
+                          and cu.role = 'S' and cu.row_status = 0 {LEARNERS} {NO_PREVIEW}),
 rt as (
   -- A registration with no activity rows yet gets no rt row, so its scos stay NULL below.
   select reg.scorm_registration_id, x.scos, x.scos_with_location, x.scos_with_suspend, x.runtime_md5
@@ -917,6 +924,7 @@ open_att as (
   from scope s
   join gradebook_main gm  on gm.crsmain_pk1 = s.crs_pk
   join gradebook_grade gg on gg.gradebook_main_pk1 = gm.pk1
+  join course_users cu    on cu.pk1 = gg.course_users_pk1 {NO_PREVIEW}
   join attempt a          on a.gradebook_grade_pk1 = gg.pk1 and a.status in (3, 4, 8)
   group by gg.gradebook_main_pk1)
 select s.course_id, gm.pk1 as col_pk, gm.title as test_title,

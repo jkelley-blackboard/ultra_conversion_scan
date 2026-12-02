@@ -647,6 +647,14 @@ def test_scorm_registrations_matched_in_both_id_forms():
         assert "users_pk1::text)" not in stmts[label]
 
 
+def test_student_preview_enrollments_left_out():
+    # Exiting Student Preview deletes the preview enrollment, which read as a learner lost in Remediation.
+    stmts = dict(kit.statements(kit.load_template(), "select 1", "-7777"))
+    for label in ("S2", "S2b", "S4", "S7", "S8b", "S10", "S12"):
+        assert "pv.batch_uid = 'BB_STUDENT_PREVIEW'" in stmts[label], label
+    assert all("{NO_PREVIEW}" not in sql for _, sql in stmts.items())
+
+
 def test_block_draws_count_deployed_tests_only():
     # An undeployed test is never taken; conversion can drop one made only of random blocks.
     sql = dict(kit.statements(kit.load_template(), "select 1", "-7777"))["S5e"]

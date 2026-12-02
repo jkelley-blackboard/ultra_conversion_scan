@@ -20,6 +20,13 @@ NOW = {"S2", "S2b", "S7", "S10"}
 ACTIVE_LEARNERS = "and cu.available_ind = 'Y'"
 ALL_LEARNERS = ""
 
+# The {NO_PREVIEW} filter: leaves out Student Preview enrollments (data source BB_STUDENT_PREVIEW)
+# wherever students are counted or read. A preview account is enrolled as a student, and the LMS
+# deletes its enrollment when someone exits or resets Student Preview, which looked like a learner
+# lost in Remediation (production, 2026-12-02). Always follows a course_users join aliased cu.
+NO_PREVIEW = ("and not exists (select 1 from data_source pv where pv.pk1 = cu.data_src_pk1"
+              " and pv.batch_uid = 'BB_STUDENT_PREVIEW')")
+
 
 def learner_filter(run: dict, data: dict, pairs: list) -> str:
     """The post-scan's filter: in each course, the learners its baseline read, not their state now.
@@ -62,7 +69,8 @@ def statements(template: str, scope_sql: str, suffix: str, pairs_sql: str | None
     """
     out = []
     filled = (template.replace("{PREFIX}", prefix.replace("'", "''"))
-              .replace("{SUFFIX}", suffix.replace("'", "''")))
+              .replace("{SUFFIX}", suffix.replace("'", "''"))
+              .replace("{NO_PREVIEW}", NO_PREVIEW))
     for chunk in re.split(r";\s*\n", filled):
         labels = _LABEL.findall(chunk)
         if not labels or all(_COMMENT_ONLY.match(line) for line in chunk.splitlines()):

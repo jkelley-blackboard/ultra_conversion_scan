@@ -165,6 +165,12 @@ partial-credit answer values, grade columns that were hidden becoming visible, a
 question types Ultra doesn't support (wikis, blogs, achievements, module pages, syllabus, self and
 peer assessments; File Upload, Opinion Scale, Ordering and Quiz Bowl questions).
 
+**Student Preview accounts are left out everywhere.** An instructor's Student Preview account is enrolled
+as a student (its enrollment's data source is `BB_STUDENT_PREVIEW`), and the LMS deletes that enrollment
+when someone exits or resets Student Preview. Counted as a learner, it made copies look as if they had
+lost a student and that student's grades. S2, S2b, S4, S7, S8b, S10 and S12 skip these enrollments
+(`kit.NO_PREVIEW`).
+
 ## Writing rules
 
 Rules live in [src/convscan/rules/default.yaml](src/convscan/rules/default.yaml). One rule:
@@ -379,6 +385,14 @@ prints it, so a report can be traced to the code that made it. Each release is t
 | The reports and `idmap.csv` are stable enough for others to build on | 1.0.0 |
 
 Bump the version in the commit that makes the change, rebuild the sample reports, and add a line below.
+
+### 0.10.1 (2026-12-02)
+
+Student Preview enrollments (data source `BB_STUDENT_PREVIEW`) are left out of every count and
+per-learner read. On production, exiting Student Preview deleted the preview account's enrollment in two
+copies overnight, which `post --after` reported as a student, and their grades and attempts, lost in
+Remediation. A run made before 0.10.1 still counts the preview account, so comparing with one can show it
+as one student fewer: check the enrollment's data source before treating that as a loss.
 
 ### 0.10.0 (2026-12-01)
 
