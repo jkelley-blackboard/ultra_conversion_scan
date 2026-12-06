@@ -46,6 +46,10 @@ Written to share with institution teams.
 and connect, choosing courses, the five steps of a batch, reading each report, looking after the data,
 and what to do when something goes wrong. This README is for maintaining the tool.
 
+**[sql/simple/](sql/simple/README.md)** is for people who can query DDA but don't run convscan: plain
+`SELECT` checks for each stage of a wave (Originals ready, copy tasks, SCORM packages, record counts, ID
+map, removal recount), set by the wave's data source key.
+
 The five steps, in short, after `convscan init` writes a config: `convscan check` once per site; `convscan pre` before the batch (its data is
 the baseline); `convscan tasks --wait` during the copy; `convscan post` against the baseline after it;
 `convscan post` again after repairs.
